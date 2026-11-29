@@ -138,6 +138,11 @@ const VEHICLE_CRITS: { key: 'engine' | 'fireControl' | 'weapons'; label: string;
   { key: 'weapons', label: 'Weapons', effect: '−1 damage each' },
 ]
 
+// Battle armor, infantry and emplacements: Weapons only, as on their Scouring Sands cards.
+const WEAPON_CRITS: { key: 'weapons'; label: string; effect: string }[] = [
+  { key: 'weapons', label: 'Weapons', effect: '−1 damage each' },
+]
+
 const MOTIVE: { kind: MotiveHit; label: string; effect: string }[] = [
   { kind: 'minus2', label: '−2" move', effect: '−2" and −1 TMM each' },
   { kind: 'half', label: '½ move', effect: '½ move and TMM each' },
@@ -188,7 +193,8 @@ export function BattleCard({ actions, unit, record, pilotName, skill, open, onTo
   const committedDestroyed = committedReadout.destroyed
   const mech = usesHeatAndMechCrits(unit)
   const vehicle = usesVehicleCrits(unit)
-  const crits = mech ? CRITS : vehicle ? VEHICLE_CRITS : []
+  const emplacement = unit.unitType === 'Emplacement'
+  const crits = mech ? CRITS : vehicle ? VEHICLE_CRITS : WEAPON_CRITS
   // Structure gone destroys the unit by itself; the button is for crit results like a 12.
   const structureGone = !!unit.structure && shown.structure >= unit.structure
 
@@ -286,7 +292,8 @@ export function BattleCard({ actions, unit, record, pilotName, skill, open, onTo
                 {[
                   ['MV', readout.move, committedReadout.move, readout.move !== readout.baseMove ? readout.baseMove : null],
                   ['SPR', readout.sprint, committedReadout.sprint, null],
-                  ['TMM', readout.tmm ?? '–', committedReadout.tmm ?? '–', null],
+                  // An emplacement shows its card's TMM, with the immobile −4 under it.
+                  emplacement ? ['TMM', unit.tmm ?? 0, unit.tmm ?? 0, String(readout.tmm).replace('-', '−')] : ['TMM', readout.tmm ?? '–', committedReadout.tmm ?? '–', null],
                   ['OV', unit.overheat ?? 0, unit.overheat ?? 0, null],
                 ].map(([label, value, committedValue, base]) => (
                   <div key={String(label)} className={cn('bg-surface-deep border py-0.5 min-w-0', value !== committedValue ? 'border-dashed border-danger' : 'border-surface-raised')}>
@@ -338,43 +345,41 @@ export function BattleCard({ actions, unit, record, pilotName, skill, open, onTo
                 <PipTrack label="Structure" short="S" total={unit.structure ?? 0} field="structure" committed={record.committed} shown={shown} structure disabled={readOnly}
                   onTap={hits => actions.mark({ structure: hits })} />
                 {shown.structure > record.committed.structure && (
-                  <span className="text-[11px] text-danger">Structure hit: roll for a critical hit{mech || vehicle ? ' and mark it below' : ''}.</span>
+                  <span className="text-[11px] text-danger">Structure hit: roll for a critical hit and mark it below.</span>
                 )}
                 {vehicle && (shown.armor > record.committed.armor || shown.structure > record.committed.structure) && (
                   <span className="text-[11px] text-result">Hit to a vehicle: roll for motive damage ({motiveRollModifier(unit)}).</span>
                 )}
               </div>
 
-              {crits.length > 0 && (
-                <div className="grid grid-cols-2 gap-[3px]" role="group" aria-label="Critical hits">
-                  {crits.map(c => (
-                    <CritBox key={c.key} label={c.key === 'fireControl' ? 'Fire ctrl' : c.label} effect={c.effect} pending={shown[c.key] !== record.committed[c.key]}>
-                      {Array.from({ length: CRIT_SLOTS[c.key] }, (_, i) => (
-                        <CritPip key={i} label={`${c.label} ${i + 1}`} state={pipState(i, record.committed[c.key], shown[c.key])} disabled={readOnly}
-                          onClick={() => actions.mark({ [c.key]: tapPip(shown[c.key], i) })} />
+              <div className="grid grid-cols-2 gap-[3px]" role="group" aria-label="Critical hits">
+                {crits.map(c => (
+                  <CritBox key={c.key} label={c.key === 'fireControl' ? 'Fire ctrl' : c.label} effect={c.effect} pending={shown[c.key] !== record.committed[c.key]}>
+                    {Array.from({ length: CRIT_SLOTS[c.key] }, (_, i) => (
+                      <CritPip key={i} label={`${c.label} ${i + 1}`} state={pipState(i, record.committed[c.key], shown[c.key])} disabled={readOnly}
+                        onClick={() => actions.mark({ [c.key]: tapPip(shown[c.key], i) })} />
+                    ))}
+                  </CritBox>
+                ))}
+                {vehicle && MOTIVE.map(m => {
+                  const committedCount = record.committed.motive.filter(x => x === m.kind).length
+                  const shownCount = shown.motive.filter(x => x === m.kind).length
+                  return (
+                    <CritBox key={m.kind} label={m.label} effect={m.effect} pending={shownCount !== committedCount}>
+                      {Array.from({ length: MOTIVE_SLOTS[m.kind] }, (_, i) => (
+                        <CritPip key={i} label={`${m.label} ${i + 1}`} state={pipState(i, committedCount, shownCount)} disabled={readOnly}
+                          onClick={() => actions.mark({ motive: withMotiveCount(shown.motive, m.kind, tapPip(shownCount, i)) })} />
                       ))}
                     </CritBox>
-                  ))}
-                  {vehicle && MOTIVE.map(m => {
-                    const committedCount = record.committed.motive.filter(x => x === m.kind).length
-                    const shownCount = shown.motive.filter(x => x === m.kind).length
-                    return (
-                      <CritBox key={m.kind} label={m.label} effect={m.effect} pending={shownCount !== committedCount}>
-                        {Array.from({ length: MOTIVE_SLOTS[m.kind] }, (_, i) => (
-                          <CritPip key={i} label={`${m.label} ${i + 1}`} state={pipState(i, committedCount, shownCount)} disabled={readOnly}
-                            onClick={() => actions.mark({ motive: withMotiveCount(shown.motive, m.kind, tapPip(shownCount, i)) })} />
-                        ))}
-                      </CritBox>
-                    )
-                  })}
-                  {vehicle && (
-                    <CritBox label="Immobile" effect="No move, TMM −4" pending={shown.immobilized !== record.committed.immobilized}>
-                      <CritPip label="Immobilized" state={pipState(0, record.committed.immobilized ? 1 : 0, shown.immobilized ? 1 : 0)} disabled={readOnly}
-                        onClick={() => actions.mark({ immobilized: !shown.immobilized })} />
-                    </CritBox>
-                  )}
-                </div>
-              )}
+                  )
+                })}
+                {vehicle && (
+                  <CritBox label="Immobile" effect="No move, TMM −4" pending={shown.immobilized !== record.committed.immobilized}>
+                    <CritPip label="Immobilized" state={pipState(0, record.committed.immobilized ? 1 : 0, shown.immobilized ? 1 : 0)} disabled={readOnly}
+                      onClick={() => actions.mark({ immobilized: !shown.immobilized })} />
+                  </CritBox>
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center gap-1">
                 {(unit.abilities ?? []).map(a => {
@@ -404,7 +409,7 @@ export function BattleCard({ actions, unit, record, pilotName, skill, open, onTo
                     </button>
                   )
                 })}
-                {crits.length > 0 && (
+                {(mech || vehicle) && (
                   <button type="button" disabled={readOnly} aria-pressed={shown.ammoHit} onClick={() => actions.mark({ ammoHit: !shown.ammoHit })}
                     className={cn(chip, shown.ammoHit !== record.committed.ammoHit ? 'border-2 border-dashed border-danger text-danger'
                       : shown.ammoHit ? 'bg-text-primary text-ink border-text-primary' : 'border-line bg-surface-deep text-text-secondary')}>

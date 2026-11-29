@@ -66,9 +66,11 @@ export interface Unit {
 
 export type StatTrack = 'skill' | 'edgeTokens' | 'edgeAbilities'
 
-export type UnitType = 'BattleMech' | 'Combat Vehicle' | 'Battle Armor' | 'Conventional Infantry'
+/** Emplacements (Scouring Sands) are fielded only in an Opposing Force; a Player Force has the other four. */
+export type UnitType = 'BattleMech' | 'Combat Vehicle' | 'Battle Armor' | 'Conventional Infantry' | 'Emplacement'
 
-export const UNIT_TYPES = ['BattleMech', 'Combat Vehicle', 'Battle Armor', 'Conventional Infantry'] as const satisfies UnitType[]
+/** The unit types a Player Force may include. */
+export const UNIT_TYPES: readonly UnitType[] = ['BattleMech', 'Combat Vehicle', 'Battle Armor', 'Conventional Infantry']
 
 /** Free text: players name abilities from their own Edge cards. */
 export type EdgeAbilityName = string

@@ -8,7 +8,10 @@ export type AcesTypeCode = keyof typeof ACES_UNIT_TYPES
 
 /** Every Alpha Strike type in the unit list: Aces's four, plus the IndustrialMechs and ProtoMechs other formats allow. */
 export const LIST_UNIT_TYPES = { ...ACES_UNIT_TYPES, IM: 'IndustrialMech', PM: 'ProtoMech' } as const
-export type ListTypeCode = keyof typeof LIST_UNIT_TYPES
+
+/** Emplacements (BD on the card): entered by hand, not in the list file, and offered only for an Opposing Force. */
+export const OPPOSING_UNIT_TYPES = { ...ACES_UNIT_TYPES, BD: 'Emplacement' } as const satisfies Record<string, UnitType>
+export type ListTypeCode = keyof typeof LIST_UNIT_TYPES | 'BD'
 
 export function isAcesType(type: ListTypeCode): type is AcesTypeCode {
   return type in ACES_UNIT_TYPES
@@ -255,9 +258,9 @@ export const MOVE_TYPES = {
 } as const satisfies Record<string, { label: string; codes: readonly string[] }>
 export type MoveTypeKey = keyof typeof MOVE_TYPES
 
-/** A special's code without its numbers or bracketed contents, e.g. IF2 → IF, TUR(4/4/2,SRM2/2) → TUR, C3M2 → C3M. */
+/** A special's code without its numbers or bracketed contents, e.g. IF2 → IF, TUR(4/4/2,SRM2/2) → TUR, C3M2 → C3M, CF:3 → CF. */
 export function specialCode(special: string): string {
-  return special.replace(/\(.*\)$/, '').replace(/[-\d./*]+$/, '').replace(/^TSEMP.*/, 'TSEMP')
+  return special.replace(/\(.*\)$/, '').replace(/[-\d./*:]+$/, '').replace(/^TSEMP.*/, 'TSEMP')
 }
 
 /** Every special code in the unit list with how many units have it, most common first. */
@@ -346,7 +349,7 @@ export function unitFromEntry(entry: UnitListEntry): Omit<Unit, 'id'> {
   return {
     nameAndVariant: unitListName(entry),
     // Aces's own lists hold only its four types; other formats map IndustrialMechs and ProtoMechs to the nearest card.
-    unitType: isAcesType(entry.type) ? ACES_UNIT_TYPES[entry.type] : entry.type === 'IM' ? 'BattleMech' : 'Battle Armor',
+    unitType: isAcesType(entry.type) ? ACES_UNIT_TYPES[entry.type] : entry.type === 'BD' ? 'Emplacement' : entry.type === 'IM' ? 'BattleMech' : 'Battle Armor',
     pvAtSkill4: entry.pv,
     size: entry.size,
     ene: entry.specials.includes('ENE'),

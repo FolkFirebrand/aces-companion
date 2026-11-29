@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { UNIT_LIST } from './manifest'
-import { isAcesType } from './convert'
+import { isAcesType, unitListName } from './convert'
+import { EMPLACEMENTS } from './emplacements'
 import type { UnitListEntry, UnitListFile } from './convert'
 
 const CACHE_NAME = 'aces-unit-list'
@@ -45,6 +46,14 @@ export function loadUnitListFile(): Promise<UnitListFile> {
       throw err
     })
   return acesOnly
+}
+
+/** The unit list file for an Opposing Force: the Aces types plus the hand-entered emplacements, in name order. */
+export function loadOpposingUnitListFile(): Promise<UnitListFile> {
+  return loadUnitListFile().then(file => ({
+    ...file,
+    units: [...file.units, ...EMPLACEMENTS].sort((a, b) => unitListName(a).localeCompare(unitListName(b))),
+  }))
 }
 
 /** The units in the unit list. */

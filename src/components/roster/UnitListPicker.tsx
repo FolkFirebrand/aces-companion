@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { loadFullUnitListFile, loadUnitListFile } from '@/lib/unit-list/load'
-import { ACES_UNIT_TYPES, ERAS, LIST_UNIT_TYPES, MOVE_TYPES, UNIT_LIST_SORTS, searchUnitList, sortUnitList, unitFromEntry, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
+import { loadFullUnitListFile, loadOpposingUnitListFile, loadUnitListFile } from '@/lib/unit-list/load'
+import { ACES_UNIT_TYPES, ERAS, LIST_UNIT_TYPES, MOVE_TYPES, OPPOSING_UNIT_TYPES, UNIT_LIST_SORTS, searchUnitList, sortUnitList, unitFromEntry, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
 import type { ListTypeCode, MoveTypeKey, UnitListEntry, UnitListSort, UnitListFaction, UnitListQuery } from '@/lib/unit-list/convert'
 import { unitIconUrl } from '@/lib/unit-list/icons'
 import { OptionalNumberInput, Select, TextInput } from '@/components/sortie/fields'
@@ -10,7 +10,7 @@ import { StatusTag } from '@/components/dossier/StatusTag'
 import { UnitStats } from './UnitStats'
 import { cn } from '@/lib/utils'
 
-const TYPE_LABELS: Record<ListTypeCode, string> = { BM: "'Mech", CV: 'Vehicle', BA: 'B. Armor', CI: 'Infantry', IM: 'Ind. Mech', PM: 'ProtoMech' }
+const TYPE_LABELS: Record<ListTypeCode, string> = { BM: "'Mech", CV: 'Vehicle', BA: 'B. Armor', CI: 'Infantry', IM: 'Ind. Mech', PM: 'ProtoMech', BD: 'Emplace.' }
 const SIZES = [1, 2, 3, 4]
 const OVS = [1, 2, 3, 4]
 const RANGES = ['S', 'M', 'L']
@@ -71,9 +71,10 @@ export type PickerPreset = Partial<Pick<Filters, 'factions' | 'era'>>
 /**
  * Search MegaMek's unit list (ADR 0005) and pick a unit. `pvLeft` adds a hint in setup; with `tapToAdd`, tapping a
  * result opens its full stats and its + button picks it; `aside` sits right of the Filters button. `allTypes` adds
- * IndustrialMechs and ProtoMechs, which Aces forces can't include; `preset` sets filters to start with.
+ * IndustrialMechs and ProtoMechs, which Aces forces can't include; `emplacements` adds the emplacements an Opposing
+ * Force may field; `preset` sets filters to start with.
  */
-export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Search the unit list', tapToAdd = false, aside, allTypes = false, preset }: {
+export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Search the unit list', tapToAdd = false, aside, allTypes = false, emplacements = false, preset }: {
   onPick: (entry: UnitListEntry) => void
   initialText?: string
   pvLeft?: number
@@ -81,6 +82,7 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
   tapToAdd?: boolean
   aside?: React.ReactNode
   allTypes?: boolean
+  emplacements?: boolean
   preset?: PickerPreset
 }) {
   const [units, setUnits] = useState<UnitListEntry[] | null>(null)
@@ -94,9 +96,9 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
 
   useEffect(() => {
     let live = true
-    ;(allTypes ? loadFullUnitListFile() : loadUnitListFile()).then(file => { if (live) { setUnits(file.units); setFactions(file.factions ?? []) } }, err => { if (live) setError(err instanceof Error ? err.message : 'The unit list could not be loaded.') })
+    ;(allTypes ? loadFullUnitListFile() : emplacements ? loadOpposingUnitListFile() : loadUnitListFile()).then(file => { if (live) { setUnits(file.units); setFactions(file.factions ?? []) } }, err => { if (live) setError(err instanceof Error ? err.message : 'The unit list could not be loaded.') })
     return () => { live = false }
-  }, [allTypes])
+  }, [allTypes, emplacements])
 
   const roles = useMemo(() => (units ? unitListRoles(units) : []), [units])
   const specials = useMemo(() => (units ? unitListSpecials(units) : []), [units])
@@ -150,8 +152,8 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
           <FilterSection title="Unit" defaultOpen on={onIn(['types', 'sizes', 'pv', 'role', 'factions', 'era'])}>
             <div className="flex flex-col gap-1">
               <span className="field-label text-text-secondary">Type</span>
-              <div className={cn('grid gap-1.5', allTypes ? 'grid-cols-3' : 'grid-cols-4')} role="group" aria-label="Unit types">
-                {(Object.keys(allTypes ? LIST_UNIT_TYPES : ACES_UNIT_TYPES) as ListTypeCode[]).map(t => {
+              <div className={cn('grid gap-1.5', allTypes || emplacements ? 'grid-cols-3' : 'grid-cols-4')} role="group" aria-label="Unit types">
+                {(Object.keys(allTypes ? LIST_UNIT_TYPES : emplacements ? OPPOSING_UNIT_TYPES : ACES_UNIT_TYPES) as ListTypeCode[]).map(t => {
                   const on = filters.types.includes(t)
                   return <button key={t} type="button" aria-pressed={on} className={chip(on)} onClick={() => set({ types: toggled(filters.types, t) })}>{TYPE_LABELS[t]}</button>
                 })}

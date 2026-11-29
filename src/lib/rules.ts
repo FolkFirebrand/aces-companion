@@ -52,6 +52,8 @@ const SALVAGE_TARGETS: Record<UnitType, number> = {
   'Combat Vehicle': 6,
   'Battle Armor': 8,
   'Conventional Infantry': 10,
+  // Not in the table: a destroyed emplacement is Truly Destroyed, so it never passes.
+  'Emplacement': 13,
 }
 
 export function salvageTarget(unitType: UnitType): number {

@@ -469,3 +469,23 @@ describe('specials during play (#55)', () => {
     expect(battleDamageState(record().committed, ATLAS)).toBe('undamaged')
   })
 })
+
+describe('battle armor, infantry and emplacement critical hits (Scouring Sands)', () => {
+  it('weapons hits take 1 damage each from battle armor and infantry', () => {
+    expect(cardReadout(ELEMENTAL, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['1', '0*', '0'])
+    const rifles: Unit = { ...ELEMENTAL, unitType: 'Conventional Infantry', damageText: ['1', '1', '0'] }
+    expect(cardReadout(rifles, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['0*', '0*', '0'])
+  })
+
+  it('a weapons hit is a critical for the Damage State', () => {
+    expect(battleDamageState(marks({ weapons: 1 }), ELEMENTAL)).toBe('structure')
+  })
+
+  const EMPLACEMENT = { ...ATLAS, unitType: 'Emplacement' as const, size: 0, tmm: 0, move: [{ move: 0, type: '' }], armor: 4, structure: 4, damageText: ['1', '1', '1'] as [string, string, string] }
+
+  it('an emplacement that never moves is not crippled by it', () => {
+    expect(cardReadout(EMPLACEMENT, NO_MARKS, 4).crippled).toBe(false)
+    expect(cardReadout(EMPLACEMENT, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['0*', '0*', '0*'])
+    expect(cardReadout(EMPLACEMENT, marks({ weapons: 2 }), 4).crippled).toBe(true)
+  })
+})
