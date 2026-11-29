@@ -16,6 +16,7 @@ const TYPE_LABELS: Record<UnitType, string> = {
   'Combat Vehicle': 'Combat Vehicle',
   'Battle Armor': 'Battle Armor',
   'Conventional Infantry': 'Infantry',
+  'Emplacement': 'Emplacement',
 }
 
 /**

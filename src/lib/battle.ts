@@ -199,7 +199,7 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   const heat = mech ? marks.heat : 0
   const mpHits = mech ? marks.mp : 0
   const fireControl = mech || vehicle ? marks.fireControl : 0
-  const weapons = mech || vehicle ? marks.weapons : 0
+  const weapons = marks.weapons
   const vehicleEngine = vehicle && marks.engine > 0
   const motive = vehicle ? marks.motive : []
   const immobilized = vehicle && marks.immobilized
@@ -243,8 +243,8 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   const crippled = !destroyed && !!unit.structure && (
     (armorLeft === 0 && structureLeft * 2 <= unit.structure)
     || (damage.every(d => d.text === '0') && damageText.some(t => t !== '0' && t !== '–'))
-    // Unable to move from damage; heat and Shutdown pass.
-    || (damagedMoves.length > 0 && damagedMoves.every(m => m.move === 0))
+    // Unable to move from damage; heat and Shutdown pass. A unit that never moved (an emplacement) isn't crippled by it.
+    || (baseMoves.some(m => m.move > 0) && damagedMoves.every(m => m.move === 0))
   )
 
   return {

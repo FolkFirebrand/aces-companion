@@ -5,7 +5,7 @@ import { useCampaignStore } from '@/store/campaign'
 import { opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
-import { loadUnitList } from '@/lib/unit-list/load'
+import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
 import { unitFromEntry, unitListName } from '@/lib/unit-list/convert'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { downloadTextFile } from '@/lib/campaign-io'
@@ -15,7 +15,7 @@ import { Select, TextInput } from '@/components/sortie/fields'
 import { UnitListPicker } from '@/components/roster/UnitListPicker'
 import { UnitPhoto } from '@/components/roster/UnitPhoto'
 
-const TYPE_LABELS: Record<UnitType, string> = { BattleMech: "'Mech", 'Combat Vehicle': 'Vehicle', 'Battle Armor': 'Battle armor', 'Conventional Infantry': 'Infantry' }
+const TYPE_LABELS: Record<UnitType, string> = { BattleMech: "'Mech", 'Combat Vehicle': 'Vehicle', 'Battle Armor': 'Battle armor', 'Conventional Infantry': 'Infantry', Emplacement: 'Emplacement' }
 const SKILLS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 function statLine(u: OpposingUnit) {
@@ -71,7 +71,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
     e.target.value = ''
     if (!file) return
     try {
-      const list = await loadUnitList().catch(() => [])
+      const list = await loadOpposingUnitListFile().then(f => f.units).catch(() => [])
       const { units, unmatched } = importForce(await file.text(), list)
       units.forEach(u => addOpposingCopies(sortie.id, opposingTemplate(u, u.skill), 1))
       setNote({
@@ -156,7 +156,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
               </DossierButton>
             </>
           ) : (
-            <UnitListPicker onPick={entry => { setPicked(entry); setCopies(1) }} />
+            <UnitListPicker emplacements onPick={entry => { setPicked(entry); setCopies(1) }} />
           )}
           {force.length > 0 && (
             <DossierButton variant="secondary" className="self-start border-line text-text-secondary" onClick={() => { setPicked(null); setMode(null) }}>Cancel</DossierButton>

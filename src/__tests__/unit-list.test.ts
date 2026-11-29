@@ -5,6 +5,7 @@ import { ALL_STEP_IDS } from '@/lib/steps'
 import type { CatalogUnit, FactionCatalog } from '@/lib/unit-list/convert'
 import { unitIconUrl } from '@/lib/unit-list/icons'
 import { UNIT_LIST } from '@/lib/unit-list/manifest'
+import { EMPLACEMENTS } from '@/lib/unit-list/emplacements'
 
 // Small samples in the format of MegaMek's generated catalog (as published by MekBay).
 function catalogUnit(name: string, chassis: string, model: string, as: Partial<CatalogUnit['as']>, extra: Partial<CatalogUnit> = {}): CatalogUnit {
@@ -109,6 +110,22 @@ describe('a unit picked from the list', () => {
     act(() => useCampaignStore.getState().addUnit({ id: 'u1', ...unitFromEntry(LIST[0]) }))
 
     expect(useCampaignStore.getState().campaign.units[0]).toMatchObject({ id: 'u1', unitListId: 'BMAtlas_AS7D', pvAtSkill4: 52, size: 4, armor: 10 })
+  })
+})
+
+describe('emplacements (Scouring Sands)', () => {
+  it('come in as Emplacement units, immobile, with the card’s stats', () => {
+    const light = EMPLACEMENTS.find(e => e.id === 'Light Emplacement (3x AC/2)')!
+
+    expect(unitFromEntry(light)).toMatchObject({
+      nameAndVariant: 'Light Emplacement (3x AC/2)', unitType: 'Emplacement', pvAtSkill4: 9, size: 0, tmm: 0,
+      move: [{ move: 0, type: '' }], armor: 3, structure: 3, damageText: ['0*', '1', '1'], abilities: ['CF:3', 'IMMOBILE'],
+    })
+  })
+
+  it('are not an Aces Player Force type', () => {
+    expect(EMPLACEMENTS.every(e => !isAcesType(e.type))).toBe(true)
+    expect(specialCode('CF:4')).toBe('CF')
   })
 })
 

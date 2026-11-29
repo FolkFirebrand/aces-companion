@@ -85,6 +85,10 @@ _Avoid_: Drop Deck, deployed units, lance
 The enemy units a sortie's Campaign Book entry tells the player to field, set up in Sortie Setup step 6. They belong to that sortie only and never join the Player Force or count in the books.
 _Avoid_: OpFor (in user-facing text), enemy force, AI force
 
+**Emplacement**:
+A fixed gun position (TP BD on its card, e.g. the Scouring Sands Light and Medium Emplacements). It never moves, has only a Weapons critical track, and is fielded only in an Opposing Force. MegaMek's catalog has none, so they're entered by hand.
+_Avoid_: Turret, bunker, building
+
 **Custom Unit**:
 A unit entered by hand rather than picked from the unit list, e.g. a homebrew design or one the list doesn't have.
 _Avoid_: Typed-in unit, manual unit

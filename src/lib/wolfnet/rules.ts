@@ -33,7 +33,7 @@ export const ARTILLERY: Record<ArtilleryKind, { name: string; pv: number; toHit:
 }
 
 export const TYPE_NAMES: Record<ListTypeCode, string> = {
-  BM: 'BattleMech', IM: 'IndustrialMech', PM: 'ProtoMech', CV: 'Combat Vehicle', BA: 'Battle Armor', CI: 'Conventional Infantry',
+  BM: 'BattleMech', IM: 'IndustrialMech', PM: 'ProtoMech', CV: 'Combat Vehicle', BA: 'Battle Armor', CI: 'Conventional Infantry', BD: 'Emplacement',
 }
 
 /**
