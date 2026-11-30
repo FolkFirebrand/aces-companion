@@ -60,6 +60,16 @@ Understanding these game terms is essential for working on this codebase:
 
 **Personnel** — wounded/killed crew × 100 SP; new/replacement Named Pilots × 150 SP.
 
+## Feature demos
+
+Every new feature, and every change to what a player sees, ships with a demo: screenshots of it running in the app.
+
+- Run the app and capture each new or changed screen at phone width (390 px) and desktop width (1280 px). For a change to an existing screen, include a before shot too.
+- Save them under `docs/demos/<branch-name>/` and commit them with the feature.
+- Embed them in the PR description (`https://github.com/FolkFirebrand/aces-companion/blob/<branch-name>/docs/demos/<branch-name>/<file>.png?raw=true`), each with a one-line caption saying what it shows.
+- Hide the Next.js dev overlay before capturing. Don't commit any temporary routes or seed data used to stage a shot.
+- A PR for a feature isn't ready for review without its demo.
+
 ## Agent skills
 
 ### Issue tracker
