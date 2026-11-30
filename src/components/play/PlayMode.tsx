@@ -9,6 +9,7 @@ import { sideSummary, sortieBattle, unitBattle } from '@/lib/battle'
 import type { SideSummary } from '@/lib/battle'
 import { opposingForcePv } from '@/lib/opposing-force'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { usePlayView } from '@/lib/usePlayView'
 import type { Sortie, Unit, UnitBattle } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { BattleCard } from './BattleCard'
@@ -38,7 +39,7 @@ function summaryText(s: SideSummary): string {
   ].filter(Boolean).join(' · ')
 }
 
-function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readOnly }: {
+function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readOnly, openIds, onToggle }: {
   title: string
   tone: string
   cards: Card[]
@@ -47,8 +48,9 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
   empty: React.ReactNode
   sortieId: string
   readOnly: boolean
+  openIds: string[]
+  onToggle: (unitId: string) => void
 }) {
-  const [openId, setOpenId] = useState<string | null>(null)
   const { markBattle, applyBattle, discardBattle, setBattleNotes } = useCampaignStore()
   const actionsFor = (unitId: string): BattleCardActions => ({
     mark: change => markBattle(sortieId, unitId, change),
@@ -65,7 +67,7 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
       {cards.length === 0 && <p className="m-0 px-1 text-sm text-text-secondary">{empty}</p>}
       {cards.map(c => (
         <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} edgeTokens={c.edgeTokens}
-          open={openId === c.unit.id} onToggle={() => setOpenId(openId === c.unit.id ? null : c.unit.id)} readOnly={readOnly} />
+          open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
       ))}
     </section>
   )
@@ -79,8 +81,10 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   const battle = sortieBattle(sortie.battle)
   const readOnly = sortie.status !== 'draft'
   const tablet = useMediaQuery('(min-width: 768px)')
-  const [phoneSide, setPhoneSide] = useState<Side>('player')
-  const [tabletView, setTabletView] = useState<View>('both')
+  const { view: { open: openIds, phoneSide, tabletView }, update, toggleCard, closeAll } =
+    usePlayView<{ open: string[]; phoneSide: Side; tabletView: View }>('aces-play-view', sortie.id, { open: [], phoneSide: 'player', tabletView: 'both' })
+  const setPhoneSide = (side: Side) => update({ phoneSide: side })
+  const setTabletView = (v: View) => update({ tabletView: v })
 
   const player: Card[] = sortie.fieldedUnits.flatMap(f => {
     const unit = campaign.units.find(u => u.id === f.unitId)
@@ -99,6 +103,7 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   const opposingSummary = sideSummary(opposing)
   const pendingCount = playerSummary.pending + opposingSummary.pending
   const view: View = tablet ? tabletView : phoneSide
+  const anyOpen = [...player, ...opposing].some(c => openIds.includes(c.unit.id))
 
   // Ending the Sortie: the Primary Objective decides whether the after-sortie steps happen at all.
   function finish(outcome: Sortie['outcome']) {
@@ -108,11 +113,12 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
 
   const playerColumn = (
     <SideColumn title="Player Force" tone="text-active" cards={player} summary={playerSummary} sortieId={sortie.id} readOnly={readOnly}
+      openIds={openIds} onToggle={toggleCard}
       empty={<>No Fielded Units yet. Choose them in <Link href={`/sortie/${sortie.id}/step/setup-5`} className="text-result underline">Sortie Setup step 5</Link>.</>} />
   )
   const opposingColumn = (
     <SideColumn title="Opposing Force" tone="text-result" cards={opposing} summary={opposingSummary} extra={`${opposingForcePv(sortie.opposingForce ?? [])} PV`}
-      sortieId={sortie.id} readOnly={readOnly}
+      sortieId={sortie.id} readOnly={readOnly} openIds={openIds} onToggle={toggleCard}
       empty={<>No enemy units yet. Add them in <Link href={`/sortie/${sortie.id}/step/setup-6`} className="text-result underline">Sortie Setup step 6</Link>.</>} />
   )
 
@@ -126,17 +132,25 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
           </div>
           <div className="flex flex-wrap justify-between items-end gap-2">
             <h1 className="m-0 text-[26px] leading-[1.05] text-active">Play the Sortie</h1>
-            {tablet && (
-              <div className="flex gap-1.5" role="group" aria-label="Show">
-                {(['both', 'player', 'opposing'] as View[]).map(v => (
-                  <button key={v} type="button" aria-pressed={tabletView === v} onClick={() => setTabletView(v)}
-                    className={cn('h-9 px-3 border-2 font-label font-bold text-xs tracking-[1px] uppercase',
-                      tabletView === v ? 'border-active text-active' : 'border-line text-text-secondary')}>
-                    {v === 'both' ? 'Both sides' : v === 'player' ? 'Player' : 'Opposing'}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="flex gap-1.5">
+              {anyOpen && (
+                <button type="button" onClick={closeAll}
+                  className="h-9 px-3 border-2 border-line font-label font-bold text-xs tracking-[1px] uppercase text-text-secondary">
+                  Close all
+                </button>
+              )}
+              {tablet && (
+                <div className="flex gap-1.5" role="group" aria-label="Show">
+                  {(['both', 'player', 'opposing'] as View[]).map(v => (
+                    <button key={v} type="button" aria-pressed={tabletView === v} onClick={() => setTabletView(v)}
+                      className={cn('h-9 px-3 border-2 font-label font-bold text-xs tracking-[1px] uppercase',
+                        tabletView === v ? 'border-active text-active' : 'border-line text-text-secondary')}>
+                      {v === 'both' ? 'Both sides' : v === 'player' ? 'Player' : 'Opposing'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
           <p className="m-0 text-[13px] text-text-secondary">
             Tap a pip to mark damage; tap it again to unmark it. Changes stay pending until Apply or End Round

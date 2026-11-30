@@ -10,6 +10,7 @@ import { SCENARIOS, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/s
 import type { LinkStatus } from '@/lib/wolfnet/sync'
 import type { WnSide } from '@/lib/wolfnet/types'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { usePlayView } from '@/lib/usePlayView'
 import { BattleCard, type BattleCardActions } from '@/components/play/BattleCard'
 import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
@@ -39,7 +40,9 @@ export function MatchScreen() {
   const { match } = store
   const { status, opponentOnline } = useMatchSync()
   const tablet = useMediaQuery('(min-width: 768px)')
-  const [phoneSide, setPhoneSide] = useState<Side>('me')
+  const { view: { open: openIds, phoneSide }, update, toggleCard, closeAll } =
+    usePlayView<{ open: string[]; phoneSide: Side }>('wolfnet-play-view', match?.code ?? '', { open: [], phoneSide: 'me' })
+  const setPhoneSide = (side: Side) => update({ phoneSide: side })
   const [copied, setCopied] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [showScenario, setShowScenario] = useState(false)
@@ -60,6 +63,7 @@ export function MatchScreen() {
   const myMov = marginOfVictory(opponent)
   const theirMov = marginOfVictory(me)
   const theirStanding = opponent ? sideStanding(opponent) : null
+  const anyOpen = [...me.units, ...(opponent?.units ?? [])].some(u => openIds.includes(u.id))
 
   async function copyLink() {
     const link = shareLink(code)
@@ -78,11 +82,11 @@ export function MatchScreen() {
 
   const myColumn = (
     <SideColumn side={me} title={`${me.playerName || 'You'} · ${me.forceName || 'Your force'}`} tone="text-active" mine
-      actionsFor={actionsFor} headhunter={match.scenario === 7} onToggleCommand={store.toggleCommandUnit} />
+      actionsFor={actionsFor} headhunter={match.scenario === 7} onToggleCommand={store.toggleCommandUnit} openIds={openIds} onToggle={toggleCard} />
   )
   const opponentColumn = opponent ? (
     <SideColumn side={opponent} title={`${opponent.playerName || 'Opponent'} · ${opponent.forceName || 'Their force'}`} tone="text-result"
-      actionsFor={() => NO_ACTIONS} headhunter={match.scenario === 7} />
+      actionsFor={() => NO_ACTIONS} headhunter={match.scenario === 7} openIds={openIds} onToggle={toggleCard} />
   ) : (
     <section className="flex flex-col gap-2 min-w-0">
       <div className="px-1 pb-1 border-b-2 border-line"><h2 className="m-0 text-sm text-result">Opponent</h2></div>
@@ -109,7 +113,10 @@ export function MatchScreen() {
               <span className="field-label text-text-secondary">Match code</span>
               <span className="font-mono font-bold text-[28px] leading-none tracking-[4px] text-active">{code}</span>
             </div>
-            <DossierButton variant="secondary" onClick={copyLink}>{copied ? 'Link copied' : 'Share join link'}</DossierButton>
+            <span className="flex gap-1.5">
+              {anyOpen && <DossierButton variant="secondary" className="w-auto px-3" onClick={closeAll}>Close all</DossierButton>}
+              <DossierButton variant="secondary" onClick={copyLink}>{copied ? 'Link copied' : 'Share join link'}</DossierButton>
+            </span>
           </div>
 
           <div className="flex flex-col gap-1 pt-1 border-t border-line">
@@ -210,7 +217,7 @@ function ScoreBox({ label, vp, mov, onVp }: { label: string; vp: number; mov: nu
   )
 }
 
-function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, onToggleCommand }: {
+function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, onToggleCommand, openIds, onToggle }: {
   side: WnSide
   title: string
   tone: string
@@ -218,8 +225,9 @@ function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, o
   actionsFor: (unitId: string) => BattleCardActions
   headhunter: boolean
   onToggleCommand?: (unitId: string) => void
+  openIds: string[]
+  onToggle: (unitId: string) => void
 }) {
-  const [openId, setOpenId] = useState<string | null>(null)
   const cards = side.units.map(u => ({ unit: cardUnit(u), record: unitBattle(side.battle, u.id), skill: u.skill, pv: u.pv }))
   const summary = sideSummary(cards)
   const standing = sideStanding(side)
@@ -239,7 +247,7 @@ function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, o
         const command = headhunter && side.commandUnitIds.includes(c.unit.id)
         return (
           <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={`${c.pv} PV`} skill={c.skill}
-            open={openId === c.unit.id} onToggle={() => setOpenId(openId === c.unit.id ? null : c.unit.id)} readOnly={!mine}
+            open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={!mine}
             tags={command ? ['Command Unit'] : []}
             toggles={headhunter && onToggleCommand ? [{ label: 'Command Unit', pressed: command, onToggle: () => onToggleCommand(c.unit.id) }] : []} />
         )
