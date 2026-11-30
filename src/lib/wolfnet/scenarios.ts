@@ -88,7 +88,7 @@ export const SCENARIOS: Scenario[] = [
     components: ['3 blue and 3 red 3" bunker templates', '6 D20s, one per bunker, to track its damage'],
     setup: [
       'Each side has two bunkers 13" from the centre line toward its home edge, 10" either side of the middle, doors facing inward.',
-      'The third pair sits back to back on the centre line in the middle, each door facing the enemy.',
+      'The third pair sits back to back on the centre line in the middle, each door facing its own home edge.',
       'Set a D20 to 20 on each bunker.',
     ],
     rules: [
@@ -101,8 +101,8 @@ export const SCENARIOS: Scenario[] = [
     win: ['Destroy all three enemy bunkers to win outright.', 'At time: most points, then most bunkers destroyed, then most bunker damage.'],
     map: [
       ...backRowBunkers('sideways', true),
-      { kind: 'bunker', x: MID, y: CENTRE_LINE - 1.5, color: 'blue', door: 'down', los: true },
-      { kind: 'bunker', x: MID, y: CENTRE_LINE + 1.5, color: 'red', door: 'up', los: true },
+      { kind: 'bunker', x: MID, y: CENTRE_LINE - 1.5, color: 'blue', door: 'up', los: true },
+      { kind: 'bunker', x: MID, y: CENTRE_LINE + 1.5, color: 'red', door: 'down', los: true },
     ],
   },
   {
