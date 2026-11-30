@@ -16,6 +16,10 @@ export interface Campaign {
   sorties: Sortie[]
   /** The finished campaign this one's Existing Force came from, if any. */
   existingForceFrom?: string
+  /** The Opposing Force list built in setup (optional): enemy units each sortie's Opposing Force can be checked from. */
+  opposingForceList?: OpposingListUnit[]
+  /** A PV to build the Opposing Force list up to (optional). */
+  opposingPvTarget?: number
   createdAt: string
   updatedAt: string
 }
@@ -157,7 +161,12 @@ export interface OpposingUnit extends Omit<Unit, 'pilotId' | 'totalSpEarned' | '
   /** The name copies are numbered from, e.g. "Hunchback HBK-4G" for "Hunchback HBK-4G 2". */
   baseName: string
   skill: number
+  /** The Opposing Force list unit this was checked from in Sortie Setup step 6, if any. */
+  listUnitId?: string
 }
+
+/** A unit on the campaign's Opposing Force list; an uploaded file may give it a Skill (default 4). */
+export type OpposingListUnit = Unit & { skill?: number }
 
 /** Damage marked on one unit's Alpha Strike card. Counts are hits taken, not points left. */
 export interface BattleMarks {
@@ -292,7 +301,7 @@ export const REPAIR_MULTIPLIERS: Record<RepairTier, number> = {
 
 /** A new campaign being set up; kept until started or cancelled. */
 export interface SetupDraft {
-  step: 1 | 2 | 3 | 4
+  step: 1 | 2 | 3 | 4 | 5
   name: string
   forceName: string
   commandingOfficer: string
@@ -301,6 +310,10 @@ export interface SetupDraft {
   customSpPercent: number
   units: Unit[]
   pilots: NamedPilot[]
+  /** Step 4, optional: the campaign's Opposing Force list. */
+  opposingForce?: OpposingListUnit[]
+  /** Step 4, optional: a PV to build the Opposing Force list up to. Blank means no limit. */
+  opposingPvTarget?: number
   /** Set when the setup carries over an Existing Force. */
   existingForce?: ExistingForceStart | null
   /** Set by Review's Edit links: the step offers a way straight back to Review. */

@@ -1,15 +1,16 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
-import { opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
+import { DEFAULT_OPPOSING_SKILL, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
 import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
 import { unitFromEntry, unitListName } from '@/lib/unit-list/convert'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { downloadTextFile } from '@/lib/campaign-io'
-import type { OpposingUnit, Sortie, UnitType } from '@/lib/types'
+import type { OpposingListUnit, OpposingUnit, Sortie, UnitType } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { Select, TextInput } from '@/components/sortie/fields'
 import { UnitListPicker } from '@/components/roster/UnitListPicker'
@@ -18,7 +19,7 @@ import { UnitPhoto } from '@/components/roster/UnitPhoto'
 const TYPE_LABELS: Record<UnitType, string> = { BattleMech: "'Mech", 'Combat Vehicle': 'Vehicle', 'Battle Armor': 'Battle armor', 'Conventional Infantry': 'Infantry', Emplacement: 'Emplacement' }
 const SKILLS = [0, 1, 2, 3, 4, 5, 6, 7]
 
-function statLine(u: OpposingUnit) {
+function statLine(u: Omit<OpposingUnit, 'baseName'>) {
   const damage = u.damageText?.join('/') ?? (u.damage ? `${u.damage.short}/${u.damage.medium}/${u.damage.long}` : null)
   return [TYPE_LABELS[u.unitType], `Size ${u.size}`, u.armor !== undefined ? `A${u.armor} S${u.structure ?? 0}` : null, damage, `${u.pvAtSkill4} PV`, `Skill ${u.skill}`]
     .filter(Boolean).join(' · ')
@@ -56,13 +57,51 @@ function EnemyRow({ sortieId, unit }: { sortieId: string; unit: OpposingUnit }) 
   )
 }
 
+/** The campaign's Opposing Force list (built in setup): check a unit to add it to this sortie, uncheck to take it out. */
+function OpposingList({ sortie, list }: { sortie: Sortie; list: OpposingListUnit[] }) {
+  const { checkOpposingListUnits } = useCampaignStore()
+  const checked = new Set((sortie.opposingForce ?? []).map(u => u.listUnitId).filter(Boolean))
+  const all = list.every(u => checked.has(u.id))
+  return (
+    <section className="flex flex-col">
+      <div className="flex justify-between items-center pb-1 border-b-2 border-line">
+        <span className="field-label text-text-secondary">Opposing Force list · {checked.size} of {list.length} checked</span>
+        <button type="button" onClick={() => checkOpposingListUnits(sortie.id, list.map(u => u.id), !all)} className="field-label text-result min-h-touch px-1">
+          {all ? 'Uncheck all' : 'Check all'}
+        </button>
+      </div>
+      {list.map(u => {
+        const on = checked.has(u.id)
+        return (
+          <label key={u.id} className="flex items-center gap-2.5 py-1.5 border-b border-line cursor-pointer">
+            <input type="checkbox" checked={on} onChange={e => checkOpposingListUnits(sortie.id, [u.id], e.target.checked)} className="sr-only peer" />
+            <span aria-hidden="true" className={'peer-focus-visible:outline-2 peer-focus-visible:outline-active ' + (on
+              ? 'w-6 h-6 shrink-0 flex items-center justify-center bg-active text-on-active font-label font-bold text-sm'
+              : 'w-6 h-6 shrink-0 border-2 border-line')}>{on ? '✓' : ''}</span>
+            <UnitPhoto unit={u} size={32} />
+            <span className="flex-1 min-w-0 flex flex-col">
+              <span className="font-label font-bold text-[15px] tracking-[0.5px] truncate">{u.nameAndVariant}</span>
+              <span className="text-[13px] text-text-secondary">{statLine({ ...u, skill: u.skill ?? DEFAULT_OPPOSING_SKILL })}</span>
+            </span>
+          </label>
+        )
+      })}
+      <p className="m-0 pt-1.5 text-[13px] text-text-secondary">
+        From your <Link href="/roster/opposing" className="text-result underline">Opposing Force Roster</Link>. Check the units this sortie fields; they join the enemy units below.
+      </p>
+    </section>
+  )
+}
+
 /** Sortie Setup step 6: this sortie's enemy units, tracked in play mode. */
 export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
   const { campaign, addOpposingCopies } = useCampaignStore()
   const force = sortie.opposingForce ?? []
+  const list = campaign.opposingForceList ?? []
   const fileRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
-  const [mode, setMode] = useState<'pick' | null>(force.length === 0 ? 'pick' : null)
+  // With an Opposing Force list to check from, the unit search waits for "+ Add enemy units".
+  const [mode, setMode] = useState<'pick' | null>(force.length === 0 && list.length === 0 ? 'pick' : null)
   const [picked, setPicked] = useState<UnitListEntry | null>(null)
   const [copies, setCopies] = useState(1)
 
@@ -114,6 +153,12 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
       </p>
       {note && <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'm-0 text-sm text-text-secondary' : 'm-0 text-sm text-danger'}>{note.text}</p>}
 
+      {list.length > 0 ? <OpposingList sortie={sortie} list={list} /> : (
+        <p className="m-0 text-[13px] text-text-secondary">
+          Playing a campaign? Build an <Link href="/roster/opposing" className="text-result underline">Opposing Force Roster</Link> once, then check units off here each sortie.
+        </p>
+      )}
+
       <section className="flex flex-col">
         <div className="flex justify-between items-baseline pb-1 border-b-2 border-line">
           <span className="field-label text-text-secondary">Enemy units · {force.length}</span>
@@ -158,7 +203,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
           ) : (
             <UnitListPicker emplacements onPick={entry => { setPicked(entry); setCopies(1) }} />
           )}
-          {force.length > 0 && (
+          {(force.length > 0 || list.length > 0) && (
             <DossierButton variant="secondary" className="self-start border-line text-text-secondary" onClick={() => { setPicked(null); setMode(null) }}>Cancel</DossierButton>
           )}
         </div>

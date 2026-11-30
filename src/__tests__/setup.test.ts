@@ -141,6 +141,31 @@ describe('starting the campaign', () => {
     expect(store().setupDraft).toBeNull()
   })
 
+  it('keeps the optional Opposing Force list, which never joins the Roster or changes the Warchest', () => {
+    buildValidDraft()
+    act(() => {
+      store().updateSetup({ opposingPvTarget: 200 })
+      store().addSetupOpposingUnit({ ...unit('enemy-a', 500), skill: 3 })
+      store().addSetupOpposingUnit(unit('enemy-b', 30))
+      store().removeSetupOpposingUnit('enemy-b')
+    })
+
+    expect(selectSetupForceErrors(draft())).toEqual([])
+    act(() => { store().finishSetup() })
+
+    const c = store().campaign
+    expect(c.opposingForceList).toEqual([{ ...unit('enemy-a', 500), skill: 3 }])
+    expect(c.units.map(u => u.id)).toEqual(FORCE.map(u => u.id))
+    expect(selectWarchestBalance(c)).toBe(600)
+  })
+
+  it('starts with no Opposing Force list when that step is skipped', () => {
+    buildValidDraft()
+    act(() => { store().finishSetup() })
+
+    expect(store().campaign.opposingForceList).toBeUndefined()
+  })
+
   it('refuses while any rule is broken', () => {
     act(() => {
       store().startSetup()

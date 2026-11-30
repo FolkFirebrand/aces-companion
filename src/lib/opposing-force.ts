@@ -1,5 +1,5 @@
 // A sortie's Opposing Force (v2, #40): enemy units with their stats, numbered when there are copies.
-import type { OpposingUnit, Unit } from './types'
+import type { OpposingListUnit, OpposingUnit, Unit } from './types'
 
 export const DEFAULT_OPPOSING_SKILL = 4
 
@@ -33,4 +33,17 @@ export function addCopies(existing: OpposingUnit[], template: OpposingTemplate, 
 
 export function opposingForcePv(units: OpposingUnit[]): number {
   return units.reduce((sum, u) => sum + u.pvAtSkill4, 0)
+}
+
+/**
+ * Checks units on the campaign's Opposing Force list into a sortie's Opposing Force, one copy each (already-checked
+ * units are left alone), or unchecks them, removing the copies checked from them.
+ */
+export function checkListUnits(
+  existing: OpposingUnit[], list: OpposingListUnit[], listUnitIds: string[], checked: boolean, newId: () => string,
+): OpposingUnit[] {
+  if (!checked) return existing.filter(u => !u.listUnitId || !listUnitIds.includes(u.listUnitId))
+  return list
+    .filter(u => listUnitIds.includes(u.id) && !existing.some(e => e.listUnitId === u.id))
+    .reduce((force, u) => addCopies(force, { ...opposingTemplate(u, u.skill), listUnitId: u.id }, 1, newId), existing)
 }

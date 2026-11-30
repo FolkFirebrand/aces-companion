@@ -2,11 +2,11 @@ import { act } from '@testing-library/react'
 import { useCampaignStore } from '@/store/campaign'
 import { selectCampaignLog, selectWarchestBalance } from '@/store/selectors'
 import { ALL_STEP_IDS } from '@/lib/steps'
-import { addCopies, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
+import { addCopies, checkListUnits, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
 import { forceFileContents, importForce } from '@/lib/unit-list/import-force'
 import { convertCatalog } from '@/lib/unit-list/convert'
 import type { CatalogUnit } from '@/lib/unit-list/convert'
-import type { OpposingUnit, Unit } from '@/lib/types'
+import type { OpposingListUnit, OpposingUnit, Unit } from '@/lib/types'
 
 function store() {
   return useCampaignStore.getState()
@@ -135,5 +135,57 @@ describe('uploading a force', () => {
   it('explains when a file is not a force', () => {
     expect(() => importForce('{"hello": 1}', LIST)).toThrow(/not a force file/)
     expect(() => importForce('nonsense', LIST)).toThrow(/could not be read/)
+  })
+})
+
+describe('the Opposing Force list', () => {
+  const LIST: OpposingListUnit[] = [
+    { ...HUNCHBACK, id: 'l1' }, { ...HUNCHBACK, id: 'l2' }, { ...JENNER, id: 'l3', skill: 2 },
+  ]
+
+  it('checks units into a sortie once each, numbering copies and keeping a file’s Skill', () => {
+    let force = checkListUnits([], LIST, ['l1', 'l3'], true, newId)
+    force = checkListUnits(force, LIST, ['l1', 'l2', 'l3'], true, newId)
+
+    expect(force.map(u => [u.nameAndVariant, u.listUnitId, u.skill])).toEqual([
+      ['Hunchback HBK-4G 1', 'l1', 4], ['Jenner JR7-D', 'l3', 2], ['Hunchback HBK-4G 2', 'l2', 4],
+    ])
+  })
+
+  it('unchecks only the units checked from the list', () => {
+    const added = addCopies([], opposingTemplate(JENNER), 1, newId)
+    const force = checkListUnits(added, LIST, ['l1', 'l3'], true, newId)
+
+    expect(checkListUnits(force, LIST, ['l1', 'l3'], false, newId).map(u => u.listUnitId)).toEqual([undefined])
+  })
+
+  it('can be edited from the Opposing Force Roster at any time; sorties keep units already checked', () => {
+    store().resetStore()
+    let sortieId = ''
+    act(() => {
+      store().addOpposingListUnit(LIST[0])
+      store().addOpposingListUnit(LIST[2])
+      sortieId = store().addSortie()
+      store().checkOpposingListUnits(sortieId, ['l1'], true)
+      store().removeOpposingListUnit('l1')
+    })
+
+    expect(store().campaign.opposingForceList).toEqual([LIST[2]])
+    expect(store().campaign.sorties.find(s => s.id === sortieId)!.opposingForce!.map(u => u.listUnitId)).toEqual(['l1'])
+  })
+
+  it('is checked from Sortie Setup step 6 while the sortie is a draft', () => {
+    store().resetStore()
+    let sortieId = ''
+    act(() => {
+      useCampaignStore.setState(s => ({ campaign: { ...s.campaign, opposingForceList: LIST } }))
+      sortieId = store().addSortie()
+      store().checkOpposingListUnits(sortieId, ['l1', 'l2', 'l3'], true)
+      store().checkOpposingListUnits(sortieId, ['l2'], false)
+    })
+
+    const force = store().campaign.sorties.find(s => s.id === sortieId)!.opposingForce ?? []
+    expect(force.map(u => u.listUnitId)).toEqual(['l1', 'l3'])
+    expect(store().campaign.opposingForceList).toEqual(LIST)
   })
 })
