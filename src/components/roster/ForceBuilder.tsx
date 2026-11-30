@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Info } from 'lucide-react'
+import { CopyPlus, Info } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import { FORCE_PV_LIMIT } from '@/lib/rules'
 import { selectTotalRosterPV } from '@/store/selectors'
@@ -11,6 +11,7 @@ import type { ChassisCheck } from '@/lib/unit-list/chassis'
 import { loadUnitList } from '@/lib/unit-list/load'
 import type { Unit } from '@/lib/types'
 import { UnitListPicker } from './UnitListPicker'
+import { UnitPhoto } from './UnitPhoto'
 import { UploadForceLink } from './ForceFile'
 import type { UploadNote } from './ForceFile'
 import { cn } from '@/lib/utils'
@@ -75,14 +76,21 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
       <div className="flex flex-col border-t border-line">
         <span className="field-label text-text-secondary pt-2.5 pb-1">{opposing ? 'Enemy units' : 'Your force'}</span>
         {[...units].sort((a, b) => b.pvAtSkill4 - a.pvAtSkill4).map(u => (
-          <div key={u.id} className="flex items-center gap-2 min-h-touch border-b border-line text-[15px]">
-            <span className="flex-1">
+          <div key={u.id} className="flex items-center gap-2 min-h-touch py-1 border-b border-line text-[15px]">
+            <UnitPhoto unit={u} size={36} />
+            <span className="flex-1 min-w-0">
               {u.nameAndVariant}{' '}
               <span className="font-label font-semibold text-[11px] tracking-[1px] text-text-secondary uppercase">
                 · {u.unitType} · Size {u.size}{u.ene ? ' · ENE' : ''}{isCarried(u.id) ? ' · Carried over' : ''}
               </span>
             </span>
             <span className="font-display font-bold text-base text-active w-8 text-right">{u.pvAtSkill4}</span>
+            {/* A fresh copy: same stats, no pilot or history. Handy for e.g. several infantry platoons. */}
+            <button type="button" aria-label={`Duplicate ${u.nameAndVariant}`} title="Duplicate"
+              onClick={() => onAdd({ ...u, id: uuidv4(), pilotId: null, totalSpEarned: 0, photoUrl: undefined })}
+              className="w-touch h-touch flex items-center justify-center text-text-secondary hover:text-active">
+              <CopyPlus size={18} aria-hidden="true" />
+            </button>
             {isCarried(u.id)
               ? <span className="w-touch" aria-hidden="true" />
               : <button type="button" aria-label={`Remove ${u.nameAndVariant}`} onClick={() => onRemove(u.id)} className="w-touch h-touch text-text-secondary">✕</button>}
