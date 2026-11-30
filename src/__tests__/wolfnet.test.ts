@@ -1,6 +1,6 @@
-import { checkDeployment, checkForce, forcePv, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
+import { checkDeployment, checkForce, forcePv, importedUnits, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
 import { newMatchCode, normalizeMatchCode } from '@/lib/wolfnet/codes'
-import { rollScenario, standUpFightPoints } from '@/lib/wolfnet/scenarios'
+import { SCENARIOS, TABLE, rollScenario, standUpFightPoints } from '@/lib/wolfnet/scenarios'
 import { publicSide } from '@/lib/wolfnet/sync'
 import { useWolfnetStore } from '@/store/wolfnet'
 import type { UnitListEntry, UnitListFaction } from '@/lib/unit-list/convert'
@@ -121,7 +121,41 @@ function emptyMarks() {
   return { armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, ammoHit: false, motive: [], immobilized: false, edgeSpent: 0, specialsUsed: {} }
 }
 
+describe('Importing a force file', () => {
+  const entries = new Map([entry(), entry({ id: 'Jenner JR7-D', chassis: 'Jenner', model: 'JR7-D' })].map(e => [e.id, e]))
+
+  it('takes units on the unit list at their Skill, kept within 2–6, and leaves out the rest', () => {
+    const result = importedUnits([
+      { nameAndVariant: 'Atlas AS7-D', unitListId: 'Atlas AS7-D', skill: 3 },
+      { nameAndVariant: 'Jenner JR7-D', unitListId: 'Jenner JR7-D', skill: 1 },
+      { nameAndVariant: 'Homebrew Mech', skill: 4 },
+      { nameAndVariant: 'Atlas AS7-D' },
+    ], entries)
+    expect(result.units.map(u => [u.entry.id, u.skill])).toEqual([['Atlas AS7-D', 3], ['Jenner JR7-D', 2]])
+    expect(result.skipped).toEqual(['Homebrew Mech', 'Atlas AS7-D'])
+  })
+
+  it('adds them to the force at those Skills', () => {
+    const forceId = useWolfnetStore.getState().createForce('Imported')
+    useWolfnetStore.getState().addUnits(forceId, [{ entry: entry(), skill: 3 }])
+    const f = useWolfnetStore.getState().forces.find(x => x.id === forceId)!
+    expect(f.units).toHaveLength(1)
+    expect(f.units[0]).toMatchObject({ unitListId: 'Atlas AS7-D', skill: 3, basePv: 30 })
+  })
+})
+
 describe('Scenarios', () => {
+  it('gives every scenario its setup, victory conditions and a map that fits the table', () => {
+    for (const s of SCENARIOS) {
+      expect(s.setup.length && s.win.length && s.components.length && s.rules.length).toBeTruthy()
+      for (const f of s.map) {
+        expect(f.y).toBeGreaterThanOrEqual(0)
+        expect(f.y).toBeLessThanOrEqual(TABLE.depth)
+        if ('x' in f) expect(f.x >= 0 && f.x <= TABLE.width).toBe(true)
+      }
+    }
+  })
+
   it('leaves beta scenarios out of the roll unless included', () => {
     expect(rollScenario(false, () => 0.999)).toBe(8)
     expect(rollScenario(true, () => 0.999)).toBe(10)

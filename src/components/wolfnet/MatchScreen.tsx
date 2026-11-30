@@ -15,6 +15,7 @@ import { BattleCard, type BattleCardActions } from '@/components/play/BattleCard
 import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Select } from '@/components/sortie/fields'
+import { ScenarioDetails } from './ScenarioDetails'
 import { useMatchSync } from './useMatchSync'
 import { cn } from '@/lib/utils'
 
@@ -131,15 +132,14 @@ export function MatchScreen() {
               )}
               {scenario && (
                 <button type="button" className="field-label text-result underline min-h-touch" aria-expanded={showScenario} onClick={() => setShowScenario(!showScenario)}>
-                  {showScenario ? 'Hide' : 'Objective and scoring'}
+                  {showScenario ? 'Hide map' : 'Map and objectives'}
                 </button>
               )}
             </div>
+            {scenario && !showScenario && <p className="m-0 text-[13px] text-text-secondary">{scenario.objective}</p>}
             {scenario && showScenario && (
-              <div className="text-sm flex flex-col gap-1 bg-surface-deep border border-line p-2">
-                <p className="m-0">{scenario.objective}</p>
-                <ul className="m-0 pl-4">{scenario.scoring.map(s => <li key={s}>{s}</li>)}</ul>
-                <p className="m-0 text-xs text-text-muted">First to {WIN_VP} objective points wins. Full setup and map: AS350 rules, page {scenario.page}.</p>
+              <div className="bg-surface-deep border border-line p-2">
+                <ScenarioDetails scenario={scenario} />
               </div>
             )}
           </div>

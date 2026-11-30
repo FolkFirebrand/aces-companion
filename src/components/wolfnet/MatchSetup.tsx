@@ -13,6 +13,7 @@ import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierB
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Field, Section, Select, TextInput } from '@/components/sortie/fields'
 import { DeploymentPicker, type DeploymentPick } from './DeploymentPicker'
+import { ScenarioDetails } from './ScenarioDetails'
 import { cn } from '@/lib/utils'
 
 const CUSTOM = 'custom'
@@ -27,6 +28,7 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
   const [custom, setCustom] = useState<DeploymentPick>({ unitIds: [], artilleryIds: [] })
   const [scenario, setScenario] = useState<number | null>(null)
   const [includeBeta, setIncludeBeta] = useState(false)
+  const [expanded, setExpanded] = useState<number | null>(null)
 
   const saved = force?.deployments.find(d => d.id === deploymentId)
   const pick: DeploymentPick = saved ?? custom
@@ -37,6 +39,12 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
     setForceId(id)
     setDeploymentId(forces.find(f => f.id === id)?.deployments[0]?.id ?? CUSTOM)
     setCustom({ unitIds: [], artilleryIds: [] })
+  }
+
+  // Picking a scenario opens its map and setup; tapping the picked one again folds it away.
+  function chooseScenario(number: number) {
+    setExpanded(scenario === number && expanded === number ? null : number)
+    setScenario(number)
   }
 
   function start() {
@@ -67,17 +75,27 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
                 <input type="checkbox" checked={includeBeta} onChange={e => setIncludeBeta(e.target.checked)} className="size-5 accent-[var(--color-active)]" />
                 Include beta scenarios (9, 10)
               </label>
-              <DossierButton variant="secondary" onClick={() => setScenario(rollScenario(includeBeta))}>Roll D10</DossierButton>
+              <DossierButton variant="secondary" onClick={() => { const rolled = rollScenario(includeBeta); setScenario(rolled); setExpanded(rolled) }}>Roll D10</DossierButton>
             </div>
             <div className="grid gap-1.5 sm:grid-cols-2" role="radiogroup" aria-label="Scenario">
-              {SCENARIOS.filter(s => includeBeta || !s.beta || scenario === s.number).map(s => (
-                <button key={s.number} type="button" role="radio" aria-checked={scenario === s.number} onClick={() => setScenario(s.number)}
-                  className={cn('min-h-touch px-3 py-2 flex items-center gap-3 border-2 text-left', scenario === s.number ? 'border-active bg-surface-raised' : 'border-line bg-surface')}>
-                  <span className="w-6 font-mono font-bold text-result">{s.number}</span>
-                  <span className="flex-1 font-label font-bold">{s.name}</span>
-                  {s.beta && <StatusTag tone="neutral">Beta</StatusTag>}
-                </button>
-              ))}
+              {SCENARIOS.filter(s => includeBeta || !s.beta || scenario === s.number).map(s => {
+                const open = expanded === s.number
+                return (
+                  <div key={s.number} className={cn('flex flex-col border-2', open && 'sm:col-span-2', scenario === s.number ? 'border-active bg-surface-raised' : 'border-line bg-surface')}>
+                    <button type="button" role="radio" aria-checked={scenario === s.number} onClick={() => chooseScenario(s.number)}
+                      className="min-h-touch px-3 py-2 flex items-center gap-3 text-left">
+                      <span className="w-6 font-mono font-bold text-result">{s.number}</span>
+                      <span className="flex-1 flex flex-col">
+                        <span className="font-label font-bold">{s.name}</span>
+                        {!open && <span className="text-xs text-text-secondary">{s.objective}</span>}
+                      </span>
+                      {s.beta && <StatusTag tone="neutral">Beta</StatusTag>}
+                      <span className="field-label text-text-muted" aria-hidden="true">{open ? '▲' : '▼'}</span>
+                    </button>
+                    {open && <div className="px-3 pb-3 pt-1 border-t border-line"><ScenarioDetails scenario={s} /></div>}
+                  </div>
+                )
+              })}
             </div>
           </Section>
         )}

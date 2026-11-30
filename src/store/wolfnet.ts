@@ -40,6 +40,8 @@ interface WolfnetState {
   updateForce: (forceId: string, change: Partial<Pick<WnForce, 'name' | 'era' | 'faction' | 'generalList'>>) => void
   deleteForce: (forceId: string) => void
   addUnit: (forceId: string, entry: UnitListEntry) => void
+  /** Adds several units at once, e.g. from an uploaded force file. */
+  addUnits: (forceId: string, units: { entry: UnitListEntry; skill: number }[]) => void
   setUnitSkill: (forceId: string, unitId: string, skill: number) => void
   removeUnit: (forceId: string, unitId: string) => void
   addArtillery: (forceId: string, kind: ArtilleryKind) => void
@@ -100,6 +102,13 @@ export const useWolfnetStore = create<WolfnetState>()(
 
       addUnit: (forceId, entry) =>
         set(s => ({ forces: withForce(s.forces, forceId, f => ({ units: [...f.units, unitFromListEntry(entry, uuidv4())] })) })),
+
+      addUnits: (forceId, units) =>
+        set(s => ({
+          forces: withForce(s.forces, forceId, f => ({
+            units: [...f.units, ...units.map(({ entry, skill }) => ({ ...unitFromListEntry(entry, uuidv4()), skill }))],
+          })),
+        })),
 
       setUnitSkill: (forceId, unitId, skill) => {
         const clamped = Math.min(SKILL_RANGE.max, Math.max(SKILL_RANGE.min, Math.round(skill)))
