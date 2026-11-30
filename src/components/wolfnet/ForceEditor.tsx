@@ -1,13 +1,15 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { ERAS } from '@/lib/unit-list/convert'
 import {
   ARTILLERY, FORCE_PV, GENERAL_LISTS, MAX_FORCE_UNITS, SKILL_RANGE, TYPE_LIMITS, TYPE_NAMES, checkDeployment, checkForce,
-  defaultGeneralList, forcePv, playableFactions, unitPv,
+  defaultGeneralList, forcePv, importedUnits, playableFactions, unitPv,
 } from '@/lib/wolfnet/rules'
+import type { ListContext } from '@/lib/wolfnet/rules'
+import { importForce } from '@/lib/unit-list/import-force'
 import type { ArtilleryKind, WnForce } from '@/lib/wolfnet/types'
 import { FileHeader, PageBody } from '@/components/dossier/FileHeader'
 import { DossierButton } from '@/components/dossier/DossierButton'
@@ -117,7 +119,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
               ))}
             </ul>
           )}
-          {adding ? (
+          {adding && (
             <div className="bg-surface border border-line p-3 flex flex-col gap-2">
               {/* Remounts when the faction or era changes, so its filters start from them. */}
               <UnitListPicker key={`${pickerFactions.join()}-${force.era}`} allTypes tapToAdd label="Add a unit from the unit list"
@@ -125,9 +127,11 @@ export function ForceEditor({ force }: { force: WnForce }) {
                 onPick={entry => store.addUnit(force.id, entry)}
                 aside={<button type="button" className="field-label text-text-secondary underline" onClick={() => setAdding(false)}>Done adding</button>} />
             </div>
-          ) : (
-            <DossierButton variant="secondary" className="self-start" onClick={() => setAdding(true)}>+ Add units</DossierButton>
           )}
+          <div className="flex flex-wrap gap-2">
+            {!adding && <DossierButton variant="secondary" onClick={() => setAdding(true)}>+ Add units</DossierButton>}
+            <ImportForceFile force={force} list={list} />
+          </div>
         </Section>
 
         <Section title="Off-Board Artillery Support" aside="PV counts; not a unit">
@@ -211,5 +215,40 @@ function Deployments({ force }: { force: WnForce }) {
       <DossierButton variant="secondary" className="self-start" disabled={force.units.length === 0}
         onClick={() => setEditing({ name: '', pick: { unitIds: [], artilleryIds: [] } })}>+ New deployment</DossierButton>
     </Section>
+  )
+}
+
+/** Adds the units of a force built elsewhere: a MegaMek .mul (e.g. from MekBay), a Unit Builder file, or an Aces force file. */
+function ImportForceFile({ force, list }: { force: WnForce; list: ListContext | null }) {
+  const { addUnits } = useWolfnetStore()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function upload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !list) return
+    try {
+      const { units, skipped } = importedUnits(importForce(await file.text(), [...list.entries.values()]).units, list.entries)
+      addUnits(force.id, units)
+      setNote({
+        ok: units.length > 0,
+        text: `${units.length} unit${units.length === 1 ? '' : 's'} added.${skipped.length ? ` Not on the unit list, so left out: ${skipped.join(', ')}.` : ''}`,
+      })
+    } catch (err) {
+      setNote({ ok: false, text: err instanceof Error ? err.message : 'The file could not be read.' })
+    }
+  }
+
+  return (
+    <>
+      <DossierButton variant="secondary" disabled={!list} onClick={() => fileRef.current?.click()}
+        title="A MegaMek .mul (e.g. from MekBay), a Unit Builder file, or a force file from this app">
+        {list ? 'Import force file' : 'Loading unit list…'}
+      </DossierButton>
+      <input ref={fileRef} type="file" accept=".mul,.json,.xml,application/json" onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
+      {note && <p role="status" className={cn('m-0 w-full text-sm', note.ok ? 'text-active' : 'text-danger')}>{note.text}</p>}
+      <p className="m-0 w-full text-xs text-text-muted">Import a MegaMek .mul (MekBay exports these), a Unit Builder file, or a force file from the Aces side. Units are added to this force at the Skill the file gives.</p>
+    </>
   )
 }

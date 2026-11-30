@@ -64,6 +64,22 @@ const wnSide = (playerId: string, units: WnMatchUnit[]): WnSide => ({
   vp: 0, commandUnitIds: [], updatedAt: 0,
 })
 
+test('Wolfnet: a new match starts in Setup, and Begin Round 1 brings up the cards', () => {
+  act(() => useWolfnetStore.setState({
+    match: {
+      code: 'ABCDEF', role: 'host', scenario: 1, startedAt: '',
+      me: { ...wnSide('me', [wnUnit('m1', 'Atlas AS7-D')]), setup: { templatesPlaced: false, roll: null, option: null, terrain: {}, templatesChecked: false, done: false } },
+      opponent: null,
+    },
+  }))
+  render(<MatchScreen />)
+  expect(screen.getByRole('heading', { name: 'Setup' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('checkbox', { name: /Large primary terrain/ }))
+  expect(screen.getByText('Blue placed')).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Begin Round 1' })[0])
+  expect(card(/Atlas/)).toBeTruthy()
+})
+
 test('Wolfnet: open cards stay open when switching between your force and the opponent, and Close all shuts them', () => {
   act(() => useWolfnetStore.setState({
     match: {

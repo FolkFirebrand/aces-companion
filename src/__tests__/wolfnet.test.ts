@@ -1,7 +1,9 @@
-import { checkDeployment, checkForce, forcePv, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
+import { checkDeployment, checkForce, forcePv, importedUnits, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
 import { newMatchCode, normalizeMatchCode } from '@/lib/wolfnet/codes'
-import { rollScenario, standUpFightPoints } from '@/lib/wolfnet/scenarios'
+import { SCENARIOS, TABLE, placements, rollScenario, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/scenarios'
 import { publicSide } from '@/lib/wolfnet/sync'
+import { BLANK_SETUP, matchColors, nextToPlace, pieceOwner, sideSetup, terrainOrder, terrainRoll } from '@/lib/wolfnet/setup'
+import type { WnSetup } from '@/lib/wolfnet/types'
 import { useWolfnetStore } from '@/store/wolfnet'
 import type { UnitListEntry, UnitListFaction } from '@/lib/unit-list/convert'
 import type { WnForce, WnSide, WnUnit } from '@/lib/wolfnet/types'
@@ -121,7 +123,57 @@ function emptyMarks() {
   return { armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, ammoHit: false, motive: [], immobilized: false, edgeSpent: 0, specialsUsed: {} }
 }
 
+describe('Importing a force file', () => {
+  const entries = new Map([entry(), entry({ id: 'Jenner JR7-D', chassis: 'Jenner', model: 'JR7-D' })].map(e => [e.id, e]))
+
+  it('takes units on the unit list at their Skill, kept within 2–6, and leaves out the rest', () => {
+    const result = importedUnits([
+      { nameAndVariant: 'Atlas AS7-D', unitListId: 'Atlas AS7-D', skill: 3 },
+      { nameAndVariant: 'Jenner JR7-D', unitListId: 'Jenner JR7-D', skill: 1 },
+      { nameAndVariant: 'Homebrew Mech', skill: 4 },
+      { nameAndVariant: 'Atlas AS7-D' },
+    ], entries)
+    expect(result.units.map(u => [u.entry.id, u.skill])).toEqual([['Atlas AS7-D', 3], ['Jenner JR7-D', 2]])
+    expect(result.skipped).toEqual(['Homebrew Mech', 'Atlas AS7-D'])
+  })
+
+  it('adds them to the force at those Skills', () => {
+    const forceId = useWolfnetStore.getState().createForce('Imported')
+    useWolfnetStore.getState().addUnits(forceId, [{ entry: entry(), skill: 3 }])
+    const f = useWolfnetStore.getState().forces.find(x => x.id === forceId)!
+    expect(f.units).toHaveLength(1)
+    expect(f.units[0]).toMatchObject({ unitListId: 'Atlas AS7-D', skill: 3, basePv: 30 })
+  })
+})
+
 describe('Scenarios', () => {
+  it('lists where each template goes, measured from the nearest edges', () => {
+    expect(placements(scenarioByNumber(1)!)).toContain('Blue bunker: 8" from the left edge, 8" from the blue edge, door faces right.')
+    expect(placements(scenarioByNumber(4)!)).toEqual(['5" OAT: centred side to side, on the centre line.'])
+    expect(placements(scenarioByNumber(2)!)).toContain('Red team base: centred side to side, 1.5" from the red edge.')
+  })
+
+  it('measures every dimension chain from edge to edge, inside the table', () => {
+    for (const s of SCENARIOS) {
+      for (const d of s.dimensions) {
+        const length = d.axis === 'x' ? TABLE.width : TABLE.depth
+        expect([d.stops[0], d.stops[d.stops.length - 1]]).toEqual([0, length])
+        expect([...d.stops].sort((a, b) => a - b)).toEqual(d.stops)
+      }
+    }
+  })
+
+  it('gives every scenario its setup, victory conditions and a map that fits the table', () => {
+    for (const s of SCENARIOS) {
+      expect(s.setup.length && s.win.length && s.components.length && s.rules.length).toBeTruthy()
+      for (const f of s.map) {
+        expect(f.y).toBeGreaterThanOrEqual(0)
+        expect(f.y).toBeLessThanOrEqual(TABLE.depth)
+        if ('x' in f) expect(f.x >= 0 && f.x <= TABLE.width).toBe(true)
+      }
+    }
+  })
+
   it('leaves beta scenarios out of the roll unless included', () => {
     expect(rollScenario(false, () => 0.999)).toBe(8)
     expect(rollScenario(true, () => 0.999)).toBe(10)
@@ -129,6 +181,55 @@ describe('Scenarios', () => {
   it('scores Stand Up Fight by PV destroyed', () => {
     expect([0, 65, 130, 195].map(pv => standUpFightPoints(pv, false))).toEqual([0, 1, 2, 3])
     expect(standUpFightPoints(10, true)).toBe(4)
+  })
+})
+
+describe('Setup phase', () => {
+  const setup = (over: Partial<WnSetup> = {}): WnSetup => ({ ...BLANK_SETUP, ...over })
+
+  it('gives the guest the colour the host did not take', () => {
+    expect(matchColors({ role: 'host', hostColor: 'red' })).toEqual({ me: 'red', opponent: 'blue' })
+    expect(matchColors({ role: 'guest', hostColor: 'red' })).toEqual({ me: 'blue', opponent: 'red' })
+    expect(matchColors({ role: 'guest' })).toEqual({ me: 'red', opponent: 'blue' })
+  })
+
+  it('compares terrain rolls for the same attempt and rerolls ties', () => {
+    expect(terrainRoll(setup({ roll: { value: 7, attempt: 1 } }), setup()).state).toBe('rolling')
+    expect(terrainRoll(setup({ roll: { value: 7, attempt: 1 } }), setup({ roll: { value: 7, attempt: 1 } })).state).toBe('tie')
+    expect(terrainRoll(setup({ roll: { value: 9, attempt: 2 } }), setup({ roll: { value: 7, attempt: 1 } })).state).toBe('rolling')
+    expect(terrainRoll(setup({ roll: { value: 9, attempt: 2 } }), setup({ roll: { value: 10, attempt: 2 } }))).toEqual({ state: 'won', winner: 'opponent', attempt: 2 })
+  })
+
+  it("follows the winner's choice for first terrain and Round 1 initiative", () => {
+    const won = setup({ roll: { value: 11, attempt: 1 } })
+    const lost = setup({ roll: { value: 4, attempt: 1 } })
+    expect(terrainOrder(won, lost)).toBeNull()
+    expect(terrainOrder({ ...won, option: 'place-first' }, lost)).toEqual({ placesFirst: 'me', roundOne: 'opponent' })
+    expect(terrainOrder(lost, { ...won, option: 'round-one' })).toEqual({ placesFirst: 'me', roundOne: 'opponent' })
+  })
+
+  it('gives a piece both players ticked to the first, and alternates who places next', () => {
+    expect(pieceOwner('primary-large', setup({ terrain: { 'primary-large': 5 } }), setup({ terrain: { 'primary-large': 3 } }))).toBe('opponent')
+    expect(pieceOwner('primary-large', setup(), setup())).toBeNull()
+    const order = { placesFirst: 'opponent' as const, roundOne: 'me' as const }
+    expect([0, 1, 2, 10].map(n => nextToPlace(order, n))).toEqual(['opponent', 'me', 'opponent', null])
+  })
+
+  it('records rolls, choices and terrain on this side, and takes the host colour from the host', () => {
+    const store = useWolfnetStore.getState()
+    const forceId = store.createForce('Setup')
+    store.startMatch({ code: 'SETUPX', role: 'guest', forceId, unitIds: [], artilleryIds: [], scenario: null })
+    useWolfnetStore.getState().receive({ kind: 'side', from: 'host', role: 'host', scenario: 1, hostColor: 'red', side: { playerId: 'host', playerName: 'H', forceName: '', faction: null, era: null, units: [], artillery: [], battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: setup({ roll: { value: 3, attempt: 1 } }), updatedAt: 1 } })
+    expect(matchColors(useWolfnetStore.getState().match!).me).toBe('blue')
+    useWolfnetStore.getState().rollTerrain(9)
+    useWolfnetStore.getState().chooseTerrainOption('round-one')
+    useWolfnetStore.getState().toggleTerrain('secondary-large')
+    const mine = sideSetup(useWolfnetStore.getState().match!.me)
+    expect(mine).toMatchObject({ roll: { value: 9, attempt: 1 }, option: 'round-one' })
+    expect(Object.keys(mine.terrain)).toEqual(['secondary-large'])
+    useWolfnetStore.getState().rollTerrain(2)
+    expect(sideSetup(useWolfnetStore.getState().match!.me).roll?.value).toBe(9)
+    useWolfnetStore.getState().leaveMatch()
   })
 })
 

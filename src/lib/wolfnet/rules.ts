@@ -82,6 +82,24 @@ export function unitFromListEntry(entry: UnitListEntry, id: string): WnUnit {
   }
 }
 
+export interface ImportedUnits {
+  units: { entry: UnitListEntry; skill: number }[]
+  /** Units in the file that aren't on the unit list; a Wolfnet force can only field units from it. */
+  skipped: string[]
+}
+
+/** The units of an uploaded force file (see importForce) a Wolfnet force can take, at their Skill if the file gives one. */
+export function importedUnits(units: { nameAndVariant: string; unitListId?: string; skill?: number }[], entries: Map<string, UnitListEntry>): ImportedUnits {
+  const result: ImportedUnits = { units: [], skipped: [] }
+  for (const u of units) {
+    const entry = u.unitListId ? entries.get(u.unitListId) : undefined
+    if (!entry) { result.skipped.push(u.nameAndVariant); continue }
+    const skill = Math.min(SKILL_RANGE.max, Math.max(SKILL_RANGE.min, Math.round(u.skill ?? 4)))
+    result.units.push({ entry, skill })
+  }
+  return result
+}
+
 /** The General List the MUL usually adds for a faction's group; players confirm it beside the faction's name. */
 export function defaultGeneralList(group: string | undefined): string | null {
   switch (group) {
