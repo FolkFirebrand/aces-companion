@@ -73,14 +73,29 @@ function EdgeScale() {
   )
 }
 
-/** A 3" bunker: its side's colour, with the wedge and door on the side it faces. */
-function Bunker({ x, y, color, door }: { x: number; y: number; color: 'blue' | 'red'; door: DoorFacing }) {
+/** Bunker template proportions, as fractions of its radius: the door bar sits a quarter of the way out. */
+const DOOR_OUT = 0.25
+const WEDGE_EDGE = Math.SQRT1_2
+/** How far past the template the line-of-sight rays are drawn, in inches. */
+const LOS_REACH = 3.5
+
+/**
+ * A 3" bunker template, drawn facing right then turned to its door: the 1" tall round in its side's colour, and the
+ * flattened 0" wedge, whose straight sides run out at 45° from the yellow door bar to the rim.
+ */
+function Bunker({ x, y, color, door, los }: { x: number; y: number; color: 'blue' | 'red'; door: DoorFacing; los?: true }) {
   const r = 1.5
+  const d = r * DOOR_OUT
+  const e = r * WEDGE_EDGE
+  const ray = e + LOS_REACH * WEDGE_EDGE
   return (
     <g transform={`translate(${x} ${y}) rotate(${DOOR_ANGLE[door]})`}>
+      {los && (
+        <path d={`M ${e} ${-e} L ${ray} ${-ray} M ${e} ${e} L ${ray} ${ray}`} stroke={FILL[color]} strokeWidth={0.15} strokeDasharray="0.4 0.3" opacity={0.9} />
+      )}
       <circle r={r} fill={FILL[color]} stroke="#0f1613" strokeWidth={0.15} />
-      <path d={`M 0 ${-r} A ${r} ${r} 0 0 1 0 ${r} Z`} fill="#e6e2d3" />
-      <line x1={0.35} y1={-0.8} x2={0.35} y2={0.8} stroke="#e9d66b" strokeWidth={0.4} />
+      <path d={`M ${d} ${-d} L ${e} ${-e} A ${r} ${r} 0 0 1 ${e} ${e} L ${d} ${d} Z`} fill="#a9b2a6" stroke="#0f1613" strokeWidth={0.08} />
+      <line x1={d} y1={-d - 0.05} x2={d} y2={d + 0.05} stroke="#e9d66b" strokeWidth={0.3} />
       <circle r={r} fill="none" stroke="#0f1613" strokeWidth={0.15} />
     </g>
   )
@@ -124,7 +139,7 @@ export function ScenarioMap({ scenario, className }: { scenario: Scenario; class
         )}
       </svg>
       <figcaption className="mt-1 text-[11px] leading-tight text-text-muted">
-        36&quot; wide × 42&quot; deep, numbered every 6&quot;. Yellow measurements run to the centre of each template. Dashed lines are the centre lines; the tinted bands are the 2&quot; deployment zones.
+        36&quot; wide × 42&quot; deep, numbered every 6&quot;. Yellow measurements run to the centre of each template. Bunkers show their grey 0&quot; wedge and yellow door{scenario.map.some(f => f.kind === 'bunker' && f.los) ? ', with dashed rays marking each door’s line-of-sight zone' : ''}. Dashed lines are the centre lines; the tinted bands are the 2&quot; deployment zones.
       </figcaption>
     </figure>
   )

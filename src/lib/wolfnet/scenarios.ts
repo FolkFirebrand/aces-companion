@@ -10,8 +10,12 @@ export type DoorFacing = 'up' | 'down' | 'left' | 'right'
 export type MapFeature =
   /** An Objective Area Template (or token) of the given diameter; `name` reads better than the default in the placement list. */
   | { kind: 'oat'; x: number; y: number; diameter: number; color: MapColor; label?: string; name?: string }
-  /** A 3" bunker template; its door (the wedge) faces up the table, down it, or to a side. */
-  | { kind: 'bunker'; x: number; y: number; color: 'blue' | 'red'; door: DoorFacing }
+  /**
+   * A 3" bunker template: a 1" tall round with a 0" wedge cut into one side, the door at the wedge's flat inner end.
+   * `door` is the way the wedge opens; `los` marks scenarios using the Bunker line-of-sight zone (the wedge's sides
+   * carried on outward).
+   */
+  | { kind: 'bunker'; x: number; y: number; color: 'blue' | 'red'; door: DoorFacing; los?: true }
   /** A line across the table at y, e.g. a zone border. */
   | { kind: 'line'; y: number }
   /** A zone's name, written across the table at y. */
@@ -65,12 +69,14 @@ const ACROSS_BACK_ROWS: MapDimension = { axis: 'x', stops: [0, LEFT, MID, RIGHT,
 const DOWN_TO_BACK_ROWS: MapDimension = { axis: 'y', stops: [0, BLUE_ROW, CENTRE_LINE, RED_ROW, TABLE.depth], at: 1.3 }
 
 /** A bunker template on each side's back row, 10" either side of the centre, doors facing the middle of the table. */
-function backRowBunkers(door: 'sideways' | 'forward'): MapFeature[] {
+function backRowBunkers(door: 'sideways' | 'forward', los: boolean): MapFeature[] {
+  const bunker = (x: number, y: number, color: 'blue' | 'red', facing: DoorFacing): MapFeature =>
+    ({ kind: 'bunker', x, y, color, door: facing, ...(los ? { los: true } : {}) })
   return [
-    { kind: 'bunker', x: LEFT, y: BLUE_ROW, color: 'blue', door: door === 'sideways' ? 'right' : 'down' },
-    { kind: 'bunker', x: RIGHT, y: BLUE_ROW, color: 'blue', door: door === 'sideways' ? 'left' : 'down' },
-    { kind: 'bunker', x: LEFT, y: RED_ROW, color: 'red', door: door === 'sideways' ? 'right' : 'up' },
-    { kind: 'bunker', x: RIGHT, y: RED_ROW, color: 'red', door: door === 'sideways' ? 'left' : 'up' },
+    bunker(LEFT, BLUE_ROW, 'blue', door === 'sideways' ? 'right' : 'down'),
+    bunker(RIGHT, BLUE_ROW, 'blue', door === 'sideways' ? 'left' : 'down'),
+    bunker(LEFT, RED_ROW, 'red', door === 'sideways' ? 'right' : 'up'),
+    bunker(RIGHT, RED_ROW, 'red', door === 'sideways' ? 'left' : 'up'),
   ]
 }
 
@@ -94,9 +100,9 @@ export const SCENARIOS: Scenario[] = [
     scoring: ['1 point for every 15 bunker damage dealt in total.', 'Track all bunker damage you deal: it breaks ties.'],
     win: ['Destroy all three enemy bunkers to win outright.', 'At time: most points, then most bunkers destroyed, then most bunker damage.'],
     map: [
-      ...backRowBunkers('sideways'),
-      { kind: 'bunker', x: MID, y: CENTRE_LINE - 1.5, color: 'blue', door: 'down' },
-      { kind: 'bunker', x: MID, y: CENTRE_LINE + 1.5, color: 'red', door: 'up' },
+      ...backRowBunkers('sideways', true),
+      { kind: 'bunker', x: MID, y: CENTRE_LINE - 1.5, color: 'blue', door: 'down', los: true },
+      { kind: 'bunker', x: MID, y: CENTRE_LINE + 1.5, color: 'red', door: 'up', los: true },
     ],
   },
   {
@@ -259,7 +265,7 @@ export const SCENARIOS: Scenario[] = [
       { kind: 'oat', x: 6, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '1', name: 'Side pressure plate (size 1)' },
       { kind: 'oat', x: MID, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '4', name: 'Middle pressure plate (size 4)' },
       { kind: 'oat', x: 30, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '1', name: 'Side pressure plate (size 1)' },
-      ...backRowBunkers('forward'),
+      ...backRowBunkers('forward', true),
     ],
   },
   {
@@ -280,7 +286,7 @@ export const SCENARIOS: Scenario[] = [
     scoring: ['1 point per encampment destroyed.', "1 point each End Phase you have the greater combined size in the opponent's half."],
     win: ['First to 4 points wins.', 'At time: most points, then most encampments destroyed.'],
     map: [
-      ...backRowBunkers('forward'),
+      ...backRowBunkers('forward', false),
       { kind: 'line', y: CENTRE_LINE },
       { kind: 'zone', y: 14.5, text: 'Blue zone of control' },
       { kind: 'zone', y: 27.5, text: 'Red zone of control' },
