@@ -7,6 +7,7 @@ import { useWolfnetStore } from '@/store/wolfnet'
 import { hasPending, sideSummary, unitBattle } from '@/lib/battle'
 import { ARTILLERY, WIN_VP, artilleryPv, cardUnit, marginOfVictory, sideStanding } from '@/lib/wolfnet/rules'
 import { SCENARIOS, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/scenarios'
+import { colorName, matchColors, sideSetup, terrainOrder } from '@/lib/wolfnet/setup'
 import type { LinkStatus } from '@/lib/wolfnet/sync'
 import type { WnSide } from '@/lib/wolfnet/types'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -16,6 +17,8 @@ import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierB
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Select } from '@/components/sortie/fields'
 import { ScenarioDetails } from './ScenarioDetails'
+import { SIDE_FILL } from './ScenarioMap'
+import { SetupPhase } from './SetupPhase'
 import { useMatchSync } from './useMatchSync'
 import { cn } from '@/lib/utils'
 
@@ -64,6 +67,9 @@ export function MatchScreen() {
   const myMov = marginOfVictory(opponent)
   const theirMov = marginOfVictory(me)
   const theirStanding = opponent ? sideStanding(opponent) : null
+  const setup = sideSetup(me)
+  const colors = matchColors(match)
+  const order = terrainOrder(setup, sideSetup(opponent))
   const anyOpen = [...me.units, ...(opponent?.units ?? [])].some(u => openIds.includes(u.id))
 
   async function copyLink() {
@@ -148,6 +154,13 @@ export function MatchScreen() {
             <ScoreBox label={me.playerName || 'You'} vp={me.vp} mov={myMov} onVp={store.setVp} />
             <ScoreBox label={opponent?.playerName || 'Opponent'} vp={opponent?.vp ?? 0} mov={opponent ? theirMov : null} />
           </div>
+          {setup.done && (
+            <p className="m-0 text-[13px] text-text-secondary">
+              You are <strong style={{ color: SIDE_FILL[colors.me] }}>{colorName(colors.me)}</strong>.
+              {order && <> Round 1 initiative: <strong style={{ color: SIDE_FILL[order.roundOne === 'me' ? colors.me : colors.opponent] }}>{order.roundOne === 'me' ? 'you' : opponent?.playerName || 'your opponent'}</strong>.</>}
+              {' '}<button type="button" className="underline text-result min-h-touch" onClick={() => store.setSetupDone(false)}>Back to setup</button>
+            </p>
+          )}
           {match.scenario === 5 && theirStanding && (
             <p className="m-0 text-[13px] text-text-secondary">
               Stand Up Fight: you have destroyed {theirStanding.destroyedPv} PV, worth {standUpFightPoints(theirStanding.destroyedPv, theirStanding.allDestroyed)} points.
@@ -157,7 +170,7 @@ export function MatchScreen() {
             <p className="m-0 text-[13px] text-result">Every opposing unit is destroyed: the game ends, and you add 1 objective point (to a maximum of {WIN_VP}).</p>
           )}
         </div>
-        {!tablet && (
+        {!tablet && setup.done && (
           <div role="tablist" className="grid grid-cols-2">
             {(['me', 'opponent'] as Side[]).map(side => (
               <button key={side} type="button" role="tab" aria-selected={phoneSide === side} onClick={() => setPhoneSide(side)}
@@ -170,10 +183,11 @@ export function MatchScreen() {
         )}
       </header>
 
-      <div className={cn('mx-auto px-3 py-3 grid gap-4', tablet ? 'max-w-6xl grid-cols-2' : 'max-w-3xl')}>
+      {!setup.done && <div className="max-w-4xl mx-auto px-3 py-3"><SetupPhase match={match} scenario={scenario} /></div>}
+      {setup.done && <div className={cn('mx-auto px-3 py-3 grid gap-4', tablet ? 'max-w-6xl grid-cols-2' : 'max-w-3xl')}>
         {(tablet || phoneSide === 'me') && myColumn}
         {(tablet || phoneSide === 'opponent') && opponentColumn}
-      </div>
+      </div>}
 
       <div className="sticky bottom-0 z-30 bg-surface border-t-2 border-active pb-[env(safe-area-inset-bottom,0px)]">
         {leaving && (
@@ -185,14 +199,16 @@ export function MatchScreen() {
         )}
         <div className="max-w-6xl mx-auto px-gutter py-2 flex items-center justify-between gap-2">
           <span className="shrink-0 flex flex-col text-[13px] leading-tight text-text-secondary">
-            <span className="font-label font-bold text-[15px] text-active whitespace-nowrap">ROUND {me.battle.round}</span>
+            <span className="font-label font-bold text-[15px] text-active whitespace-nowrap">{setup.done ? `ROUND ${me.battle.round}` : 'SETUP'}</span>
             {myPending > 0 ? (
               <span className="whitespace-nowrap">{myPending} pending · <button type="button" className="underline text-text-primary" onClick={store.discardAllBattle}>Discard all</button></span>
             ) : <span>Nothing pending</span>}
           </span>
           <span className="flex gap-1.5 sm:gap-2 min-w-0">
             <DossierButton variant="secondary" className="w-auto h-touch px-2.5 sm:px-3.5 text-sm whitespace-nowrap" aria-expanded={leaving} onClick={() => setLeaving(!leaving)}>Leave</DossierButton>
-            <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={store.endRound}>End round</DossierButton>
+            {setup.done
+              ? <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={store.endRound}>End round</DossierButton>
+              : <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={() => store.setSetupDone(true)}>Begin Round 1</DossierButton>}
           </span>
         </div>
       </div>

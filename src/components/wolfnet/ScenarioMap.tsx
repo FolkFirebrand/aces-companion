@@ -9,6 +9,9 @@ const FILL: Record<MapColor, string> = {
   green: '#7fc97f',
 }
 
+/** The two sides' colours, for anything marked as Blue's or Red's. */
+export const SIDE_FILL = { blue: FILL.blue, red: FILL.red } as const
+
 const DOOR_ANGLE: Record<DoorFacing, number> = { right: 0, down: 90, left: 180, up: 270 }
 
 const { width: W, depth: D, deployment: DZ } = TABLE

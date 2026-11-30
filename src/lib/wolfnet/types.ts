@@ -78,7 +78,31 @@ export interface WnSide {
   vp: number
   /** Deployed units designated Command Units (Headhunter). */
   commandUnitIds: string[]
+  /** This player's part of the setup phase; missing on matches saved before it existed. */
+  setup?: WnSetup
   updatedAt: number
+}
+
+/** Which home edge a player takes: blue at the top of the scenario map, red at the bottom. */
+export type SideColor = 'blue' | 'red'
+
+/** What the Terrain Phase initiative winner takes: place the first terrain piece, or win initiative in Round 1. */
+export type TerrainOption = 'place-first' | 'round-one'
+
+/** One player's ticks and rolls in the setup phase. Each device owns its own and sends it with its side. */
+export interface WnSetup {
+  /** Templates placed as the scenario shows. */
+  templatesPlaced: boolean
+  /** The 2D6 Terrain Phase initiative roll; `attempt` goes up when a tie is rerolled. */
+  roll: { value: number; attempt: number } | null
+  /** Set by the roll's winner only. */
+  option: TerrainOption | null
+  /** Terrain pieces this player placed: piece id → when, so a piece both players tick goes to the first. */
+  terrain: Record<string, number>
+  /** Templates checked again once all terrain is down. */
+  templatesChecked: boolean
+  /** Setup finished on this device; the match goes on to Round 1. */
+  done: boolean
 }
 
 export type MatchRole = 'host' | 'guest'
@@ -88,6 +112,8 @@ export interface WnMatch {
   role: MatchRole
   /** Scenario number on the roll table (1–10); the host picks it, the guest takes the host's. */
   scenario: number | null
+  /** The host's home edge; the guest takes the other. The host picks it, the guest takes the host's. */
+  hostColor?: SideColor
   me: WnSide
   /** The opponent's side as last received; read-only here. */
   opponent: WnSide | null

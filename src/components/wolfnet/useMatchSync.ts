@@ -11,6 +11,7 @@ export function useMatchSync(): { status: LinkStatus; opponentOnline: boolean } 
   const playerId = useWolfnetStore(s => s.playerId)
   const me = useWolfnetStore(s => s.match?.me)
   const scenario = useWolfnetStore(s => s.match?.scenario)
+  const hostColor = useWolfnetStore(s => s.match?.hostColor)
   const [status, setStatus] = useState<LinkStatus>('connecting')
   const [opponentOnline, setOpponentOnline] = useState(false)
   const link = useRef<MatchLink | null>(null)
@@ -20,7 +21,7 @@ export function useMatchSync(): { status: LinkStatus; opponentOnline: boolean } 
   const sendSide = useCallback((force = false) => {
     const { match } = useWolfnetStore.getState()
     if (!match || !link.current) return
-    const message = { kind: 'side' as const, from: match.me.playerId, role: match.role, scenario: match.scenario, side: publicSide(match.me) }
+    const message = { kind: 'side' as const, from: match.me.playerId, role: match.role, scenario: match.scenario, hostColor: match.hostColor, side: publicSide(match.me) }
     const text = JSON.stringify({ ...message, side: { ...message.side, updatedAt: 0 } })
     if (!force && text === lastSent.current) return
     lastSent.current = text
@@ -58,7 +59,7 @@ export function useMatchSync(): { status: LinkStatus; opponentOnline: boolean } 
   useEffect(() => {
     const timer = setTimeout(() => sendSide(), SEND_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [me, scenario, sendSide])
+  }, [me, scenario, hostColor, sendSide])
 
   return { status, opponentOnline }
 }

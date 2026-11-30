@@ -2,10 +2,10 @@
 // On the site, Ably relays the messages (the key stays on the server; /api/wolfnet/token hands out a pass for one
 // match's channel). Where no key is set up, e.g. local development, messages only go between tabs of one browser,
 // which share one player and match; that is enough for tests to stand in for an opponent, not for two players.
-import type { MatchRole, WnSide } from './types'
+import type { MatchRole, SideColor, WnSide } from './types'
 
 export type MatchMessage =
-  | { kind: 'side'; from: string; role: MatchRole; scenario: number | null; side: WnSide }
+  | { kind: 'side'; from: string; role: MatchRole; scenario: number | null; hostColor?: SideColor; side: WnSide }
   /** Sent on joining: asks the other device to send its side again. */
   | { kind: 'hello'; from: string }
 

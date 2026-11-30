@@ -7,13 +7,14 @@ import { useWolfnetStore } from '@/store/wolfnet'
 import { newMatchCode } from '@/lib/wolfnet/codes'
 import { SCENARIOS, rollScenario } from '@/lib/wolfnet/scenarios'
 import { checkDeployment } from '@/lib/wolfnet/rules'
-import type { MatchRole } from '@/lib/wolfnet/types'
+import type { MatchRole, SideColor } from '@/lib/wolfnet/types'
 import { FileHeader, PageBody } from '@/components/dossier/FileHeader'
 import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Field, Section, Select, TextInput } from '@/components/sortie/fields'
 import { DeploymentPicker, type DeploymentPick } from './DeploymentPicker'
 import { ScenarioDetails } from './ScenarioDetails'
+import { SIDE_FILL } from './ScenarioMap'
 import { cn } from '@/lib/utils'
 
 const CUSTOM = 'custom'
@@ -29,6 +30,7 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
   const [scenario, setScenario] = useState<number | null>(null)
   const [includeBeta, setIncludeBeta] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
+  const [hostColor, setHostColor] = useState<SideColor>('blue')
 
   const saved = force?.deployments.find(d => d.id === deploymentId)
   const pick: DeploymentPick = saved ?? custom
@@ -50,7 +52,7 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
   function start() {
     if (!force) return
     const matchCode = host ? newMatchCode() : code!
-    if (startMatch({ code: matchCode, role, forceId: force.id, unitIds: pick.unitIds, artilleryIds: pick.artilleryIds, scenario })) router.push('/wolfnet/match')
+    if (startMatch({ code: matchCode, role, forceId: force.id, unitIds: pick.unitIds, artilleryIds: pick.artilleryIds, scenario, hostColor })) router.push('/wolfnet/match')
   }
 
   return (
@@ -96,6 +98,21 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
                   </div>
                 )
               })}
+            </div>
+          </Section>
+        )}
+
+        {host && (
+          <Section title="Your home edge">
+            <p className="m-0 text-sm text-text-secondary">Sit down at the table first: whoever takes the blue edge is Blue, at the top of every scenario map. Your opponent gets the other colour.</p>
+            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Your home edge">
+              {(['blue', 'red'] as SideColor[]).map(color => (
+                <button key={color} type="button" role="radio" aria-checked={hostColor === color} onClick={() => setHostColor(color)}
+                  className={cn('min-h-touch px-3 py-2 flex items-center gap-2 border-2 font-label font-bold', hostColor === color ? 'border-active bg-surface-raised' : 'border-line bg-surface')}>
+                  <span className="size-4 rounded-full" style={{ background: SIDE_FILL[color] }} aria-hidden="true" />
+                  {color === 'blue' ? 'Blue · top edge' : 'Red · bottom edge'}
+                </button>
+              ))}
             </div>
           </Section>
         )}

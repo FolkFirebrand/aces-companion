@@ -7,7 +7,8 @@ import type { BattleMarks, Unit } from '@/lib/types'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { commitUnit, sortieBattle, unitBattle, withPending } from '@/lib/battle'
 import { SKILL_RANGE, cardUnit, matchUnits, unitFromListEntry } from '@/lib/wolfnet/rules'
-import type { ArtilleryKind, MatchRole, WnDeployment, WnForce, WnMatch, WnSide } from '@/lib/wolfnet/types'
+import type { ArtilleryKind, MatchRole, SideColor, TerrainOption, WnDeployment, WnForce, WnMatch, WnSetup, WnSide } from '@/lib/wolfnet/types'
+import { BLANK_SETUP, nextRollAttempt, sideSetup, terrainRoll } from '@/lib/wolfnet/setup'
 import type { MatchMessage } from '@/lib/wolfnet/sync'
 
 const now = () => new Date().toISOString()
@@ -26,6 +27,8 @@ export interface StartMatch {
   unitIds: string[]
   artilleryIds: string[]
   scenario: number | null
+  /** The host's home edge; ignored for a guest, who takes the other. */
+  hostColor?: SideColor
 }
 
 interface WolfnetState {
@@ -53,6 +56,17 @@ interface WolfnetState {
   startMatch: (start: StartMatch) => boolean
   leaveMatch: () => void
   setScenario: (scenario: number | null) => void
+  /** The host picks which home edge they take; the guest gets the other. */
+  setHostColor: (color: SideColor) => void
+  setTemplatesPlaced: (placed: boolean) => void
+  /** This player's 2D6 for Terrain Phase initiative; after a tie it counts as the reroll. */
+  rollTerrain: (value: number) => void
+  /** The roll's winner picks: place the first terrain piece, or win Round 1 initiative. */
+  chooseTerrainOption: (option: TerrainOption) => void
+  /** Ticks or unticks a terrain piece as placed by this player. */
+  toggleTerrain: (pieceId: string) => void
+  setTemplatesChecked: (checked: boolean) => void
+  setSetupDone: (done: boolean) => void
   setVp: (vp: number) => void
   toggleCommandUnit: (unitId: string) => void
   markBattle: (unitId: string, change: Partial<BattleMarks>) => void
@@ -72,6 +86,13 @@ function withForce(forces: WnForce[], forceId: string, change: (force: WnForce) 
 function withMe(match: WnMatch | null, change: (me: WnSide) => Partial<WnSide>): { match: WnMatch | null } {
   if (!match) return { match }
   return { match: { ...match, me: { ...match.me, ...change(match.me), updatedAt: Date.now() } } }
+}
+
+function withSetup(match: WnMatch | null, change: (setup: WnSetup) => Partial<WnSetup>): { match: WnMatch | null } {
+  return withMe(match, me => {
+    const setup = sideSetup(me)
+    return { setup: { ...setup, ...change(setup) } }
+  })
 }
 
 function cardFor(me: WnSide, unitId: string): Pick<Unit, 'unitType'> & Partial<Unit> {
@@ -149,7 +170,7 @@ export const useWolfnetStore = create<WolfnetState>()(
       deleteDeployment: (forceId, deploymentId) =>
         set(s => ({ forces: withForce(s.forces, forceId, f => ({ deployments: f.deployments.filter(d => d.id !== deploymentId) })) })),
 
-      startMatch: ({ code, role, forceId, unitIds, artilleryIds, scenario }) => {
+      startMatch: ({ code, role, forceId, unitIds, artilleryIds, scenario, hostColor = 'blue' }) => {
         const { forces, playerId, playerName } = get()
         const force = forces.find(f => f.id === forceId)
         if (!force) return false
@@ -157,15 +178,43 @@ export const useWolfnetStore = create<WolfnetState>()(
           playerId, playerName, forceName: force.name, faction: force.faction, era: force.era,
           units: matchUnits(force, unitIds),
           artillery: force.artillery.filter(a => artilleryIds.includes(a.id)),
-          battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], updatedAt: Date.now(),
+          battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: BLANK_SETUP, updatedAt: Date.now(),
         }
-        set({ match: { code, role, scenario: role === 'host' ? scenario : null, me, opponent: null, startedAt: now() } })
+        set({ match: { code, role, scenario: role === 'host' ? scenario : null, hostColor: role === 'host' ? hostColor : undefined, me, opponent: null, startedAt: now() } })
         return true
       },
 
       leaveMatch: () => set({ match: null }),
 
       setScenario: scenario => set(s => (s.match?.role === 'host' ? { match: { ...s.match, scenario, me: { ...s.match.me, updatedAt: Date.now() } } } : s)),
+
+      setHostColor: hostColor => set(s => (s.match?.role === 'host' ? { match: { ...s.match, hostColor, me: { ...s.match.me, updatedAt: Date.now() } } } : s)),
+
+      setTemplatesPlaced: templatesPlaced => set(s => withSetup(s.match, () => ({ templatesPlaced }))),
+
+      rollTerrain: value => set(s => {
+        const opponent = sideSetup(s.match?.opponent)
+        return withSetup(s.match, setup => {
+          if (terrainRoll(setup, opponent).state === 'won') return {}
+          return { roll: { value: Math.min(12, Math.max(2, Math.round(value))), attempt: nextRollAttempt(setup, opponent) }, option: null }
+        })
+      }),
+
+      chooseTerrainOption: option => set(s => {
+        const roll = terrainRoll(sideSetup(s.match?.me), sideSetup(s.match?.opponent))
+        return roll.state === 'won' && roll.winner === 'me' ? withSetup(s.match, () => ({ option })) : s
+      }),
+
+      toggleTerrain: pieceId => set(s => withSetup(s.match, setup => {
+        const terrain = { ...setup.terrain }
+        if (pieceId in terrain) delete terrain[pieceId]
+        else terrain[pieceId] = Date.now()
+        return { terrain }
+      })),
+
+      setTemplatesChecked: templatesChecked => set(s => withSetup(s.match, () => ({ templatesChecked }))),
+
+      setSetupDone: done => set(s => withSetup(s.match, () => ({ done }))),
 
       setVp: vp => set(s => withMe(s.match, () => ({ vp: Math.max(0, Math.round(vp)) }))),
 
@@ -209,8 +258,10 @@ export const useWolfnetStore = create<WolfnetState>()(
         // The first other player to send a side is the opponent; anyone else on the code is ignored.
         if (match.opponent && match.opponent.playerId !== message.from) return s
         if (match.opponent && match.opponent.updatedAt > message.side.updatedAt) return s
-        const scenario = match.role === 'guest' && message.role === 'host' ? message.scenario : match.scenario
-        return { match: { ...match, scenario, opponent: message.side } }
+        const fromHost = match.role === 'guest' && message.role === 'host'
+        const scenario = fromHost ? message.scenario : match.scenario
+        const hostColor = fromHost ? message.hostColor : match.hostColor
+        return { match: { ...match, scenario, hostColor, opponent: message.side } }
       }),
     }),
     {

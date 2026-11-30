@@ -2,6 +2,8 @@ import { checkDeployment, checkForce, forcePv, importedUnits, marginOfVictory, p
 import { newMatchCode, normalizeMatchCode } from '@/lib/wolfnet/codes'
 import { SCENARIOS, TABLE, placements, rollScenario, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/scenarios'
 import { publicSide } from '@/lib/wolfnet/sync'
+import { BLANK_SETUP, matchColors, nextToPlace, pieceOwner, sideSetup, terrainOrder, terrainRoll } from '@/lib/wolfnet/setup'
+import type { WnSetup } from '@/lib/wolfnet/types'
 import { useWolfnetStore } from '@/store/wolfnet'
 import type { UnitListEntry, UnitListFaction } from '@/lib/unit-list/convert'
 import type { WnForce, WnSide, WnUnit } from '@/lib/wolfnet/types'
@@ -179,6 +181,55 @@ describe('Scenarios', () => {
   it('scores Stand Up Fight by PV destroyed', () => {
     expect([0, 65, 130, 195].map(pv => standUpFightPoints(pv, false))).toEqual([0, 1, 2, 3])
     expect(standUpFightPoints(10, true)).toBe(4)
+  })
+})
+
+describe('Setup phase', () => {
+  const setup = (over: Partial<WnSetup> = {}): WnSetup => ({ ...BLANK_SETUP, ...over })
+
+  it('gives the guest the colour the host did not take', () => {
+    expect(matchColors({ role: 'host', hostColor: 'red' })).toEqual({ me: 'red', opponent: 'blue' })
+    expect(matchColors({ role: 'guest', hostColor: 'red' })).toEqual({ me: 'blue', opponent: 'red' })
+    expect(matchColors({ role: 'guest' })).toEqual({ me: 'red', opponent: 'blue' })
+  })
+
+  it('compares terrain rolls for the same attempt and rerolls ties', () => {
+    expect(terrainRoll(setup({ roll: { value: 7, attempt: 1 } }), setup()).state).toBe('rolling')
+    expect(terrainRoll(setup({ roll: { value: 7, attempt: 1 } }), setup({ roll: { value: 7, attempt: 1 } })).state).toBe('tie')
+    expect(terrainRoll(setup({ roll: { value: 9, attempt: 2 } }), setup({ roll: { value: 7, attempt: 1 } })).state).toBe('rolling')
+    expect(terrainRoll(setup({ roll: { value: 9, attempt: 2 } }), setup({ roll: { value: 10, attempt: 2 } }))).toEqual({ state: 'won', winner: 'opponent', attempt: 2 })
+  })
+
+  it("follows the winner's choice for first terrain and Round 1 initiative", () => {
+    const won = setup({ roll: { value: 11, attempt: 1 } })
+    const lost = setup({ roll: { value: 4, attempt: 1 } })
+    expect(terrainOrder(won, lost)).toBeNull()
+    expect(terrainOrder({ ...won, option: 'place-first' }, lost)).toEqual({ placesFirst: 'me', roundOne: 'opponent' })
+    expect(terrainOrder(lost, { ...won, option: 'round-one' })).toEqual({ placesFirst: 'me', roundOne: 'opponent' })
+  })
+
+  it('gives a piece both players ticked to the first, and alternates who places next', () => {
+    expect(pieceOwner('primary-large', setup({ terrain: { 'primary-large': 5 } }), setup({ terrain: { 'primary-large': 3 } }))).toBe('opponent')
+    expect(pieceOwner('primary-large', setup(), setup())).toBeNull()
+    const order = { placesFirst: 'opponent' as const, roundOne: 'me' as const }
+    expect([0, 1, 2, 10].map(n => nextToPlace(order, n))).toEqual(['opponent', 'me', 'opponent', null])
+  })
+
+  it('records rolls, choices and terrain on this side, and takes the host colour from the host', () => {
+    const store = useWolfnetStore.getState()
+    const forceId = store.createForce('Setup')
+    store.startMatch({ code: 'SETUPX', role: 'guest', forceId, unitIds: [], artilleryIds: [], scenario: null })
+    useWolfnetStore.getState().receive({ kind: 'side', from: 'host', role: 'host', scenario: 1, hostColor: 'red', side: { playerId: 'host', playerName: 'H', forceName: '', faction: null, era: null, units: [], artillery: [], battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: setup({ roll: { value: 3, attempt: 1 } }), updatedAt: 1 } })
+    expect(matchColors(useWolfnetStore.getState().match!).me).toBe('blue')
+    useWolfnetStore.getState().rollTerrain(9)
+    useWolfnetStore.getState().chooseTerrainOption('round-one')
+    useWolfnetStore.getState().toggleTerrain('secondary-large')
+    const mine = sideSetup(useWolfnetStore.getState().match!.me)
+    expect(mine).toMatchObject({ roll: { value: 9, attempt: 1 }, option: 'round-one' })
+    expect(Object.keys(mine.terrain)).toEqual(['secondary-large'])
+    useWolfnetStore.getState().rollTerrain(2)
+    expect(sideSetup(useWolfnetStore.getState().match!.me).roll?.value).toBe(9)
+    useWolfnetStore.getState().leaveMatch()
   })
 })
 
