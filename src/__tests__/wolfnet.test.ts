@@ -1,6 +1,6 @@
 import { checkDeployment, checkForce, forcePv, importedUnits, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
 import { newMatchCode, normalizeMatchCode } from '@/lib/wolfnet/codes'
-import { SCENARIOS, TABLE, rollScenario, standUpFightPoints } from '@/lib/wolfnet/scenarios'
+import { SCENARIOS, TABLE, placements, rollScenario, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/scenarios'
 import { publicSide } from '@/lib/wolfnet/sync'
 import { useWolfnetStore } from '@/store/wolfnet'
 import type { UnitListEntry, UnitListFaction } from '@/lib/unit-list/convert'
@@ -145,6 +145,22 @@ describe('Importing a force file', () => {
 })
 
 describe('Scenarios', () => {
+  it('lists where each template goes, measured from the nearest edges', () => {
+    expect(placements(scenarioByNumber(1)!)).toContain('Blue bunker: 8" from the left edge, 8" from the blue edge, door faces right.')
+    expect(placements(scenarioByNumber(4)!)).toEqual(['5" OAT: centred side to side, on the centre line.'])
+    expect(placements(scenarioByNumber(2)!)).toContain('Red team base: centred side to side, 1.5" from the red edge.')
+  })
+
+  it('measures every dimension chain from edge to edge, inside the table', () => {
+    for (const s of SCENARIOS) {
+      for (const d of s.dimensions) {
+        const length = d.axis === 'x' ? TABLE.width : TABLE.depth
+        expect([d.stops[0], d.stops[d.stops.length - 1]]).toEqual([0, length])
+        expect([...d.stops].sort((a, b) => a - b)).toEqual(d.stops)
+      }
+    }
+  })
+
   it('gives every scenario its setup, victory conditions and a map that fits the table', () => {
     for (const s of SCENARIOS) {
       expect(s.setup.length && s.win.length && s.components.length && s.rules.length).toBeTruthy()

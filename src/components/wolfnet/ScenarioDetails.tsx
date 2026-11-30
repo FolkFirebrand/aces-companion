@@ -1,5 +1,5 @@
 import { WIN_VP } from '@/lib/wolfnet/rules'
-import { PRE_GAME, type Scenario } from '@/lib/wolfnet/scenarios'
+import { PRE_GAME, placements, type Scenario } from '@/lib/wolfnet/scenarios'
 import { ScenarioMap } from './ScenarioMap'
 
 function Part({ title, items }: { title: string; items: string[] }) {
@@ -14,8 +14,11 @@ function Part({ title, items }: { title: string; items: string[] }) {
 /** A scenario's map, setup and how to win it, for choosing it and for the table during the match. */
 export function ScenarioDetails({ scenario }: { scenario: Scenario }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,15rem)_1fr] text-sm text-left">
-      <ScenarioMap scenario={scenario} className="w-full max-w-[15rem] mx-auto sm:mx-0" />
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,22rem)_1fr] text-sm text-left">
+      <div className="flex flex-col gap-2 w-full max-w-[22rem] mx-auto sm:mx-0">
+        <ScenarioMap scenario={scenario} />
+        {scenario.map.length > 0 && <Part title="Placement (to each template's centre)" items={placements(scenario)} />}
+      </div>
       <div className="flex flex-col gap-2 min-w-0">
         <p className="m-0 font-bold">{scenario.objective}</p>
         <Part title="Components" items={scenario.components} />

@@ -8,14 +8,24 @@ export type MapColor = 'blue' | 'red' | 'neutral' | 'orange' | 'purple' | 'green
 export type DoorFacing = 'up' | 'down' | 'left' | 'right'
 
 export type MapFeature =
-  /** An Objective Area Template (or token) of the given diameter. */
-  | { kind: 'oat'; x: number; y: number; diameter: number; color: MapColor; label?: string }
+  /** An Objective Area Template (or token) of the given diameter; `name` reads better than the default in the placement list. */
+  | { kind: 'oat'; x: number; y: number; diameter: number; color: MapColor; label?: string; name?: string }
   /** A 3" bunker template; its door (the wedge) faces up the table, down it, or to a side. */
   | { kind: 'bunker'; x: number; y: number; color: 'blue' | 'red'; door: DoorFacing }
   /** A line across the table at y, e.g. a zone border. */
   | { kind: 'line'; y: number }
   /** A zone's name, written across the table at y. */
   | { kind: 'zone'; y: number; text: string }
+
+/**
+ * A chain of measurements drawn on the map: along x (across the table) or y (down it), through `stops`, at the given
+ * distance in on the other axis. Each gap between stops is labelled with its length.
+ */
+export interface MapDimension {
+  axis: 'x' | 'y'
+  stops: number[]
+  at: number
+}
 
 export interface Scenario {
   number: number
@@ -32,6 +42,7 @@ export interface Scenario {
   /** How the game is won, outright and at time. */
   win: string[]
   map: MapFeature[]
+  dimensions: MapDimension[]
 }
 
 /** True for every scenario: the table, deployment and the pre-game order. */
@@ -50,6 +61,9 @@ const CENTRE_LINE = 21
 const BLUE_ROW = 8
 const RED_ROW = 34
 
+const ACROSS_BACK_ROWS: MapDimension = { axis: 'x', stops: [0, LEFT, MID, RIGHT, TABLE.width], at: 4.5 }
+const DOWN_TO_BACK_ROWS: MapDimension = { axis: 'y', stops: [0, BLUE_ROW, CENTRE_LINE, RED_ROW, TABLE.depth], at: 1.3 }
+
 /** A bunker template on each side's back row, 10" either side of the centre, doors facing the middle of the table. */
 function backRowBunkers(door: 'sideways' | 'forward'): MapFeature[] {
   return [
@@ -63,6 +77,7 @@ function backRowBunkers(door: 'sideways' | 'forward'): MapFeature[] {
 export const SCENARIOS: Scenario[] = [
   {
     number: 1, name: 'Bunkers', page: 16,
+    dimensions: [ACROSS_BACK_ROWS, DOWN_TO_BACK_ROWS],
     objective: "Destroy the opponent's three bunkers (20 HP each), attacking only through the door's line-of-sight zone or by infiltrating with infantry.",
     components: ['3 blue and 3 red 3" bunker templates', '6 D20s, one per bunker, to track its damage'],
     setup: [
@@ -86,6 +101,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 2, name: 'Capture the Flag', page: 17,
+    dimensions: [{ axis: 'x', stops: [0, 6, MID, 30, TABLE.width], at: 17.5 }, { axis: 'y', stops: [0, CENTRE_LINE, TABLE.depth], at: 1.3 }],
     objective: 'Carry flags from the three centre objectives back to your team base.',
     components: ['Orange, purple and green 3" OATs, plus a blue and a red 3" team base', 'Three 1" flag tokens'],
     setup: [
@@ -108,12 +124,13 @@ export const SCENARIOS: Scenario[] = [
       { kind: 'oat', x: 6, y: CENTRE_LINE, diameter: 3, color: 'orange' },
       { kind: 'oat', x: MID, y: CENTRE_LINE, diameter: 3, color: 'purple' },
       { kind: 'oat', x: 30, y: CENTRE_LINE, diameter: 3, color: 'green' },
-      { kind: 'oat', x: MID, y: 1.5, diameter: 3, color: 'blue', label: 'Base' },
-      { kind: 'oat', x: MID, y: TABLE.depth - 1.5, diameter: 3, color: 'red', label: 'Base' },
+      { kind: 'oat', x: MID, y: 1.5, diameter: 3, color: 'blue', label: 'Base', name: 'Blue team base' },
+      { kind: 'oat', x: MID, y: TABLE.depth - 1.5, diameter: 3, color: 'red', label: 'Base', name: 'Red team base' },
     ],
   },
   {
     number: 3, name: 'Domination', page: 18,
+    dimensions: [ACROSS_BACK_ROWS, DOWN_TO_BACK_ROWS],
     objective: 'Hold objectives with grounded, uncontested, dismounted units in the End Phase.',
     components: ['Five plain 3" OATs', '4 blue and 4 red tokens to mark control'],
     setup: ['One OAT in the middle of the table.', 'Two more on each side, 13" from the centre line toward its home edge and 10" either side of the middle.'],
@@ -133,6 +150,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 4, name: 'King of the Hill', page: 19,
+    dimensions: [{ axis: 'x', stops: [0, MID, TABLE.width], at: 16.5 }, { axis: 'y', stops: [0, CENTRE_LINE, TABLE.depth], at: 1.3 }],
     objective: 'Have the greater combined size of grounded units on the 5" objective in the End Phase.',
     components: ['One 5" OAT'],
     setup: ['The 5" OAT goes in the middle of the table.'],
@@ -146,6 +164,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 5, name: 'Stand Up Fight', page: 20,
+    dimensions: [],
     objective: "Destroy the opponent's units.",
     components: ['None'],
     setup: ['No templates. Place terrain and deploy as usual.'],
@@ -156,6 +175,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 6, name: 'Overrun', page: 21,
+    dimensions: [DOWN_TO_BACK_ROWS],
     objective: "Control zones A and B and the opponent's home zone by combined unit size.",
     components: ['3 blue and 3 red tokens to mark zone control'],
     setup: [
@@ -181,6 +201,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 7, name: 'Headhunter', page: 22,
+    dimensions: [],
     objective: 'Destroy the two enemy Command Units, then capture the tokens they leave.',
     components: ['2 blue and 2 red 1" tokens'],
     setup: [
@@ -198,6 +219,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 8, name: 'Hold the Line', page: 23,
+    dimensions: [{ ...ACROSS_BACK_ROWS, at: 5 }, DOWN_TO_BACK_ROWS],
     objective: "Capture all three of the opponent's 1\" objectives near their home edge.",
     components: ['3 blue and 3 red 1" OATs'],
     setup: ['Each player places their three OATs on the home-edge side of the line 8" in: one in the middle, one 10" to each side.'],
@@ -218,6 +240,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     number: 9, name: 'Under Pressure', page: 24, beta: true,
+    dimensions: [ACROSS_BACK_ROWS, { axis: 'x', stops: [0, 6, MID, 30, TABLE.width], at: 17.5 }, DOWN_TO_BACK_ROWS],
     objective: "Hold the pressure plates to open the opponent's bunker doors, then damage the bunkers (20 HP each).",
     components: ['Three plain 3" OATs (the pressure plates)', '2 blue and 2 red 3" bunker templates'],
     setup: [
@@ -233,14 +256,15 @@ export const SCENARIOS: Scenario[] = [
     scoring: ['1 point for every 10 damage to a single bunker.', 'Listed as Pressure Plate on the roll table.'],
     win: ['First to 4 points wins.', 'At time: most points, then most bunkers destroyed, then most bunker damage.'],
     map: [
-      { kind: 'oat', x: 6, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '1' },
-      { kind: 'oat', x: MID, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '4' },
-      { kind: 'oat', x: 30, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '1' },
+      { kind: 'oat', x: 6, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '1', name: 'Side pressure plate (size 1)' },
+      { kind: 'oat', x: MID, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '4', name: 'Middle pressure plate (size 4)' },
+      { kind: 'oat', x: 30, y: CENTRE_LINE, diameter: 3, color: 'neutral', label: '1', name: 'Side pressure plate (size 1)' },
       ...backRowBunkers('forward'),
     ],
   },
   {
     number: 10, name: 'Stranglehold', page: 25, beta: true,
+    dimensions: [ACROSS_BACK_ROWS, DOWN_TO_BACK_ROWS],
     objective: "Destroy the opponent's encampments with aimed shots and outnumber them in their half.",
     components: ['2 blue and 2 red 3" bunker templates (the encampments)'],
     setup: [
@@ -263,6 +287,39 @@ export const SCENARIOS: Scenario[] = [
     ],
   },
 ]
+
+const COLOR_NAMES: Record<MapColor, string> = { blue: 'Blue', red: 'Red', neutral: '', orange: 'Orange', purple: 'Purple', green: 'Green' }
+const DOOR_NAMES: Record<DoorFacing, string> = { up: 'door faces the blue edge', down: 'door faces the red edge', left: 'door faces left', right: 'door faces right' }
+
+const inches = (n: number) => `${n}"`
+
+function across(x: number): string {
+  if (x === TABLE.width / 2) return 'centred side to side'
+  return x < TABLE.width / 2 ? `${inches(x)} from the left edge` : `${inches(TABLE.width - x)} from the right edge`
+}
+
+function down(y: number): string {
+  if (y === TABLE.depth / 2) return 'on the centre line'
+  return y < TABLE.depth / 2 ? `${inches(y)} from the blue edge` : `${inches(TABLE.depth - y)} from the red edge`
+}
+
+/** Where each template goes, measured from the table edges to its centre, one line each, for setting up the table. */
+export function placements(scenario: Scenario): string[] {
+  return scenario.map.flatMap(f => {
+    switch (f.kind) {
+      case 'oat': {
+        const name = f.name ?? `${COLOR_NAMES[f.color]} ${f.diameter}" OAT`.trim()
+        return [`${name}: ${across(f.x)}, ${down(f.y)}.`]
+      }
+      case 'bunker':
+        return [`${COLOR_NAMES[f.color]} bunker: ${across(f.x)}, ${down(f.y)}, ${DOOR_NAMES[f.door]}.`]
+      case 'line':
+        return [`Line across the table ${down(f.y)}.`]
+      case 'zone':
+        return []
+    }
+  })
+}
 
 export function scenarioByNumber(number: number | null): Scenario | undefined {
   return SCENARIOS.find(s => s.number === number)
