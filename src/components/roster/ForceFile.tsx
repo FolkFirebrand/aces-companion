@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import { forceFileContents, importForce } from '@/lib/unit-list/import-force'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
-import { loadUnitList } from '@/lib/unit-list/load'
+import { loadOpposingUnitListFile, loadUnitList } from '@/lib/unit-list/load'
 import { downloadTextFile } from '@/lib/campaign-io'
 import type { Unit } from '@/lib/types'
 
@@ -25,7 +25,8 @@ export function downloadForceFile(units: Unit[], campaignName: string) {
  */
 export type UploadNote = { ok: boolean; text: string }
 
-export function UploadForceLink({ onUpload, onNote }: { onUpload: (units: ForceUnit[]) => void; onNote: (note: UploadNote) => void }) {
+/** `opposing`: match against the list with emplacements, which only an Opposing Force fields. */
+export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUpload: (units: ForceUnit[]) => void; onNote: (note: UploadNote) => void; opposing?: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null)
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -33,7 +34,7 @@ export function UploadForceLink({ onUpload, onNote }: { onUpload: (units: ForceU
     e.target.value = ''
     if (!file) return
     try {
-      const list = await loadUnitList().catch(() => [])
+      const list = await (opposing ? loadOpposingUnitListFile().then(f => f.units) : loadUnitList()).catch(() => [])
       const { units: uploaded, unmatched } = importForce(await file.text(), list)
       onUpload(uploaded)
       onNote({

@@ -5,6 +5,7 @@ import { PvSummaryBar } from '@/components/roster/PvSummaryBar'
 import { UnitGrid } from '@/components/roster/UnitGrid'
 import { PilotBench } from '@/components/roster/PilotBench'
 import { Memorial } from '@/components/roster/Memorial'
+import { OpposingForceSummary } from '@/components/roster/OpposingForceSummary'
 import { FileHeader, PageBody } from '@/components/dossier/FileHeader'
 import { StartSortieButton } from '@/components/campaign/StartSortieButton'
 
@@ -19,6 +20,7 @@ export default function RosterPage() {
         <PvSummaryBar />
         <PilotBench />
         <UnitGrid />
+        <OpposingForceSummary />
         <Memorial />
       </PageBody>
     </>

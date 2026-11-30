@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import { v4 as uuidv4 } from 'uuid'
 import type {
   Campaign, Unit, NamedPilot, MemorialEntry,
-  Sortie, PurchaseEntry, StatTrack, FieldedUnit, HireRequest, SetupDraft, BattleMarks, SortieBattle, OpposingUnit
+  Sortie, PurchaseEntry, StatTrack, FieldedUnit, HireRequest, SetupDraft, BattleMarks, SortieBattle, OpposingUnit, OpposingListUnit
 } from '@/lib/types'
 import {
   selectAvailableSP, selectCompletionBlockers, selectEffectivePilot, selectMvpCandidates, selectPilotHasSortieSp,
@@ -12,7 +12,7 @@ import {
 } from './selectors'
 import { configurationStats } from '@/lib/unit-list/convert'
 import { battleDamageState, commitUnit, sortieBattle, trulyDestroyedCause, unitBattle, withPending } from '@/lib/battle'
-import { addCopies } from '@/lib/opposing-force'
+import { addCopies, checkListUnits } from '@/lib/opposing-force'
 import type { OpposingTemplate } from '@/lib/opposing-force'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { NAMED_PILOT_STARTING_SP, STARTING_SP, omniReconfigurationCost, purchasePrice, salePrice, unspentPvSp } from '@/lib/rules'
@@ -130,6 +130,8 @@ interface CampaignStore {
   updateSetup: (partial: Partial<SetupDraft>) => void
   addSetupUnit: (unit: Unit) => void
   removeSetupUnit: (unitId: string) => void
+  addSetupOpposingUnit: (unit: OpposingListUnit) => void
+  removeSetupOpposingUnit: (unitId: string) => void
   addSetupPilot: (pilot: NamedPilot) => void
   updateSetupPilot: (pilotId: string, partial: Partial<NamedPilot>) => void
   removeSetupPilot: (pilotId: string) => void
@@ -169,6 +171,11 @@ interface CampaignStore {
   addOpposingCopies: (sortieId: string, template: OpposingTemplate, count: number) => void
   updateOpposingUnit: (sortieId: string, unitId: string, partial: Partial<Pick<OpposingUnit, 'nameAndVariant' | 'skill'>>) => void
   removeOpposingUnit: (sortieId: string, unitId: string) => void
+  /** The Opposing Force Roster: the campaign's Opposing Force list, editable at any time. */
+  addOpposingListUnit: (unit: OpposingListUnit) => void
+  removeOpposingListUnit: (unitId: string) => void
+  /** Sortie Setup step 6: check (or uncheck) units on the campaign's Opposing Force list into this sortie's Opposing Force. */
+  checkOpposingListUnits: (sortieId: string, listUnitIds: string[], checked: boolean) => void
   removeFromMemorial: (id: string) => void
   addSortie: () => string
   updateSortie: (id: string, partial: Partial<Sortie>) => void
@@ -234,6 +241,14 @@ export const useCampaignStore = create<CampaignStore>()(
       removeSetupUnit: (unitId) =>
         set(s => (s.setupDraft ? { setupDraft: { ...s.setupDraft, units: s.setupDraft.units.filter(u => u.id !== unitId) } } : s)),
 
+      addSetupOpposingUnit: (unit) =>
+        set(s => (s.setupDraft ? { setupDraft: { ...s.setupDraft, opposingForce: [...(s.setupDraft.opposingForce ?? []), unit] } } : s)),
+
+      removeSetupOpposingUnit: (unitId) =>
+        set(s => (s.setupDraft
+          ? { setupDraft: { ...s.setupDraft, opposingForce: (s.setupDraft.opposingForce ?? []).filter(u => u.id !== unitId) } }
+          : s)),
+
       addSetupPilot: (pilot) =>
         set(s => (s.setupDraft && s.setupDraft.pilots.length < MAX_NAMED_PILOTS
           ? { setupDraft: { ...s.setupDraft, pilots: [...s.setupDraft.pilots, pilot] } }
@@ -266,6 +281,8 @@ export const useCampaignStore = create<CampaignStore>()(
           ...(draft.existingForce ? { existingForceFrom: draft.existingForce.fromCampaign } : {}),
           units: draft.units,
           namedPilots: draft.pilots.map(p => ({ ...p, callsign: p.callsign.trim() })),
+          ...(draft.opposingForce?.length ? { opposingForceList: draft.opposingForce } : {}),
+          ...(draft.opposingPvTarget ? { opposingPvTarget: draft.opposingPvTarget } : {}),
           createdAt: now,
           updatedAt: now,
         }
@@ -477,6 +494,18 @@ export const useCampaignStore = create<CampaignStore>()(
       removeOpposingUnit: (sortieId, unitId) =>
         set(s => withDraftSortie(s.campaign, sortieId, sortie => ({
           opposingForce: (sortie.opposingForce ?? []).filter(u => u.id !== unitId),
+        }))),
+
+      addOpposingListUnit: (unit) =>
+        set(s => ({ campaign: touch({ ...s.campaign, opposingForceList: [...(s.campaign.opposingForceList ?? []), unit] }) })),
+
+      // Sorties keep the units already checked from it: each holds its own copy.
+      removeOpposingListUnit: (unitId) =>
+        set(s => ({ campaign: touch({ ...s.campaign, opposingForceList: (s.campaign.opposingForceList ?? []).filter(u => u.id !== unitId) }) })),
+
+      checkOpposingListUnits: (sortieId, listUnitIds, checked) =>
+        set(s => withDraftSortie(s.campaign, sortieId, sortie => ({
+          opposingForce: checkListUnits(sortie.opposingForce ?? [], s.campaign.opposingForceList ?? [], listUnitIds, checked, uuidv4),
         }))),
 
       removeFromMemorial: (id) =>

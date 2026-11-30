@@ -19,9 +19,10 @@ import { cn } from '@/lib/utils'
  * Build the Force: the force's PV against the limit, the unit-list search (tap a result to add
  * it) and the force so far. Used by setup and, until the first sortie, from the Roster.
  */
-export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, over, overNote, unlimited = false }: {
+export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, over, overNote, unlimited = false, limit = FORCE_PV_LIMIT, opposing = false }: {
   units: Unit[]
-  onAdd: (unit: Unit) => void
+  /** Uploaded units keep any Skill their file gives. */
+  onAdd: (unit: Unit & { skill?: number }) => void
   onRemove: (unitId: string) => void
   /** Carried-over units (an Existing Force) can't be removed. */
   isCarried?: (unitId: string) => boolean
@@ -30,27 +31,33 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
   overNote?: string | null
   /** A Custom campaign has no PV limit, so the search doesn't mark units that don't fit. */
   unlimited?: boolean
+  /** The PV the bar fills to; null shows the force's PV with no bar or limit. */
+  limit?: number | null
+  /** An Opposing Force: the search and uploads use the list with emplacements. */
+  opposing?: boolean
 }) {
   const [note, setNote] = useState<UploadNote | null>(null)
   const pv = selectTotalRosterPV(units)
-  const unspent = Math.max(0, FORCE_PV_LIMIT - pv)
+  const unspent = limit === null ? 0 : Math.max(0, limit - pv)
 
   return (
     <>
       <div className="sticky top-0 z-20 -mx-gutter px-gutter py-3 bg-surface border-y border-line flex flex-col gap-1.5">
         <div className="flex justify-between items-baseline">
-          <span className="field-label text-text-secondary">Force</span>
+          <span className="field-label text-text-secondary">{opposing ? 'Opposing Force' : 'Force'}</span>
           <span className={cn('font-display font-bold text-2xl tabular-nums', over ? 'text-danger' : 'text-active')}>
-            {pv} <span className="text-base text-text-secondary">/ {FORCE_PV_LIMIT} PV</span>
+            {pv} <span className="text-base text-text-secondary">{limit === null ? 'PV' : `/ ${limit} PV`}</span>
           </span>
         </div>
-        <div className="h-2 bg-surface-deep border border-line" aria-hidden="true">
-          <div className={cn('h-full', over ? 'bg-danger' : 'bg-active')} style={{ width: `${Math.min(100, (pv / FORCE_PV_LIMIT) * 100)}%` }} />
-        </div>
+        {limit !== null && (
+          <div className="h-2 bg-surface-deep border border-line" aria-hidden="true">
+            <div className={cn('h-full', over ? 'bg-danger' : 'bg-active')} style={{ width: `${Math.min(100, (pv / limit) * 100)}%` }} />
+          </div>
+        )}
         <div className="flex justify-between text-[13px]">
           <span className="text-text-secondary">{units.length} unit{units.length === 1 ? '' : 's'}</span>
           <span className={over ? 'text-danger' : 'text-result'}>
-            {over ? `${pv - FORCE_PV_LIMIT} PV over the limit` : overNote}
+            {over && limit !== null ? `${pv - limit} PV over the ${opposing ? 'target' : 'limit'}` : overNote}
           </span>
         </div>
       </div>
@@ -58,14 +65,15 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
       <UnitListPicker
         label="Add a unit"
         tapToAdd
-        pvLeft={unlimited ? undefined : unspent}
+        emplacements={opposing}
+        pvLeft={unlimited || limit === null ? undefined : unspent}
         onPick={entry => onAdd({ id: uuidv4(), ...unitFromEntry(entry) })}
-        aside={<UploadForceLink onNote={setNote} onUpload={uploaded => uploaded.forEach(u => onAdd({ ...u, id: uuidv4(), pilotId: null }))} />}
+        aside={<UploadForceLink opposing={opposing} onNote={setNote} onUpload={uploaded => uploaded.forEach(u => onAdd({ ...u, id: uuidv4(), pilotId: null }))} />}
       />
       {note && <p role={note.ok ? 'status' : 'alert'} className={cn('m-0 text-sm', note.ok ? 'text-text-secondary' : 'text-danger')}>{note.text}</p>}
 
       <div className="flex flex-col border-t border-line">
-        <span className="field-label text-text-secondary pt-2.5 pb-1">Your force</span>
+        <span className="field-label text-text-secondary pt-2.5 pb-1">{opposing ? 'Enemy units' : 'Your force'}</span>
         {[...units].sort((a, b) => b.pvAtSkill4 - a.pvAtSkill4).map(u => (
           <div key={u.id} className="flex items-center gap-2 min-h-touch border-b border-line text-[15px]">
             <span className="flex-1">

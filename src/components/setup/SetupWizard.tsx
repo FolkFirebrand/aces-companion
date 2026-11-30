@@ -16,19 +16,24 @@ import { DossierButton } from '@/components/dossier/DossierButton'
 import { TrackSteppers } from '@/components/pilots/PilotTracks'
 import { ChassisCheckButton, ForceBuilder, ForceRules, NO_LIMITS_CHECK } from '@/components/roster/ForceBuilder'
 import { Field, NumberInput, Section, Select, TextInput } from '@/components/sortie/fields'
+import { OpposingListBuilder } from '@/components/roster/OpposingListBuilder'
 import { cn } from '@/lib/utils'
 
-const TITLES = ['Name and Difficulty', 'Build the Force', 'Named Pilots', 'Review'] as const
+const TITLES = ['Name and Difficulty', 'Build the Force', 'Named Pilots', 'Opposing Force', 'Review'] as const
+const REVIEW_STEP = 5
+const OPPOSING_SUMMARY = 'Optional: build or upload the enemy units your sorties will draw on. You can skip this'
 const SUMMARIES = [
   'Name your campaign and choose how hard it plays',
   `Choose units worth up to ${FORCE_PV_LIMIT} PV at Skill 4`,
   `Create 2 to 6 Named Pilots (4 recommended). Each spends ${NAMED_PILOT_STARTING_SP} SP`,
+  OPPOSING_SUMMARY,
   'Check everything, then start the campaign.',
 ]
 const EXISTING_SUMMARIES = [
   'Name the new campaign and choose how hard it plays',
   `Your force carries over. You may add units up to ${FORCE_PV_LIMIT} PV`,
   `Your Named Pilots carry over with their SP. New pilots spend ${NAMED_PILOT_STARTING_SP} SP`,
+  OPPOSING_SUMMARY,
   'Check everything, then start the campaign.',
 ]
 const CUSTOM_FORCE_SUMMARY = 'Custom campaign: choose any units, with no force rules'
@@ -205,6 +210,14 @@ function PilotsStep({ draft }: { draft: SetupDraft }) {
   )
 }
 
+function OpposingStep({ draft }: { draft: SetupDraft }) {
+  const { updateSetup, addSetupOpposingUnit, removeSetupOpposingUnit } = useCampaignStore()
+  return (
+    <OpposingListBuilder units={draft.opposingForce ?? []} target={draft.opposingPvTarget}
+      onTarget={opposingPvTarget => updateSetup({ opposingPvTarget })} onAdd={addSetupOpposingUnit} onRemove={removeSetupOpposingUnit} />
+  )
+}
+
 function ReviewStep({ draft }: { draft: SetupDraft }) {
   const { updateSetup } = useCampaignStore()
   const pv = selectTotalRosterPV(draft.units)
@@ -219,6 +232,11 @@ function ReviewStep({ draft }: { draft: SetupDraft }) {
     { label: 'Difficulty', value: existing ? `${level} · Existing-Force Modifier PV ${percent(modifier)}` : level, step: 1 },
     { label: 'Force', value: `${draft.units.length} units · ${pv} / ${FORCE_PV_LIMIT} PV`, step: 2 },
     { label: 'Named Pilots', value: draft.pilots.map(p => p.callsign).join(', '), step: 3 },
+    {
+      label: 'Opposing Force',
+      value: draft.opposingForce?.length ? `${draft.opposingForce.length} units · ${selectTotalRosterPV(draft.opposingForce)} PV` : 'None (optional)',
+      step: 4,
+    },
   ]
   return (
     <>
@@ -263,16 +281,16 @@ export function SetupWizard() {
   if (!draft) return null
 
   const step = draft.step
-  const goTo = (to: SetupDraft['step']) => updateSetup(to === 4 ? { step: to, fromReview: false } : { step: to })
+  const goTo = (to: SetupDraft['step']) => updateSetup(to === REVIEW_STEP ? { step: to, fromReview: false } : { step: to })
   const blockers = step === 2 ? selectSetupForceErrors(draft) : step === 3 ? selectSetupPilotErrors(draft) : []
 
   return (
     <>
       <header className="bg-surface border-b-2 border-active">
         <div className="max-w-6xl mx-auto px-gutter pt-4 pb-3 flex flex-col gap-2">
-          <div className="field-label flex justify-between text-text-secondary"><span>{draft.existingForce ? 'Existing Force' : 'New campaign'} · Setup</span><span>{step} of 4</span></div>
+          <div className="field-label flex justify-between text-text-secondary"><span>{draft.existingForce ? 'Existing Force' : 'New campaign'} · Setup</span><span>{step} of {REVIEW_STEP}</span></div>
           <div className="flex gap-1" aria-hidden="true">
-            {[1, 2, 3, 4].map(n => <span key={n} className={cn('flex-1 h-1', n <= step ? 'bg-active' : 'bg-line')} />)}
+            {[1, 2, 3, 4, 5].map(n => <span key={n} className={cn('flex-1 h-1', n <= step ? 'bg-active' : 'bg-line')} />)}
           </div>
           <h1 className="m-0 text-[28px] sm:text-[34px] leading-[1.05] text-active">{TITLES[step - 1]}</h1>
           <p className="m-0 text-sm text-text-secondary">{step === 2 && draft.difficultyLevel === 'custom' ? CUSTOM_FORCE_SUMMARY : (draft.existingForce ? EXISTING_SUMMARIES : SUMMARIES)[step - 1]}</p>
@@ -282,7 +300,8 @@ export function SetupWizard() {
         {step === 1 && <NameStep draft={draft} />}
         {step === 2 && <ForceStep draft={draft} />}
         {step === 3 && <PilotsStep draft={draft} />}
-        {step === 4 && <ReviewStep draft={draft} />}
+        {step === 4 && <OpposingStep draft={draft} />}
+        {step === REVIEW_STEP && <ReviewStep draft={draft} />}
 
         {blockers.length > 0 && (
           <ul className="m-0 pl-5 text-[13px] text-danger flex flex-col gap-0.5">{blockers.map(b => <li key={b}>{b}</li>)}</ul>
@@ -302,14 +321,14 @@ export function SetupWizard() {
             ) : (
               <DossierButton variant="secondary" className="h-button-primary" onClick={() => goTo((step - 1) as SetupDraft['step'])}>Back</DossierButton>
             )}
-            {step < 4 && draft.fromReview ? (
-              <DossierButton variant="primary" className="flex-1" disabled={blockers.length > 0} onClick={() => goTo(4)}>
+            {step < REVIEW_STEP && draft.fromReview ? (
+              <DossierButton variant="primary" className="flex-1" disabled={blockers.length > 0} onClick={() => goTo(REVIEW_STEP)}>
                 Back to Review
               </DossierButton>
-            ) : step < 4 ? (
+            ) : step < REVIEW_STEP ? (
               <DossierButton variant="primary" className="flex-1" disabled={blockers.length > 0}
                 onClick={() => goTo((step + 1) as SetupDraft['step'])}>
-                Next: {TITLES[step as 1 | 2 | 3]}
+                {step === 4 && !draft.opposingForce?.length ? 'Skip' : 'Next'}: {TITLES[step as 1 | 2 | 3 | 4]}
               </DossierButton>
             ) : (
               <DossierButton variant="primary" className="flex-1" onClick={() => { if (finishSetup()) router.push('/roster') }}>
