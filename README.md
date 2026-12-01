@@ -19,6 +19,7 @@ A digital companion app for **BattleTech: Aces** — digitizes the paper campaig
 ### Sorties
 - **Sortie checklist** — the book's seven Sortie Setup Steps and seven After-Sortie Steps, in order
 - **Opposing Force** — pick enemy units from the same unit list; copies are numbered and their PV totalled
+- **Book Opposing Forces** — load a Scouring Sands sortie's enemy units in one tap, at the book's Skills, with the Commander and reserve marked and keyword units added when they apply
 - **Play Mode** — Alpha Strike Cards for both sides: armor and structure pips, heat to shutdown, critical hits, motive damage, Edge tokens and limited-use specials, with live move, sprint, damage and to-hit. Marks stay pending until applied or the round ends; "Battle over" records the Primary Objective and opens the After-Sortie Steps
 - **Casualties** — Salvage Checks and Crew Checks; type in real dice or let the app roll
 - **Sortie Log** — income and expenses (objectives, difficulty, recon, rearming, personnel, repairs) with Earnings worked out as you go

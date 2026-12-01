@@ -12,6 +12,8 @@ import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { downloadTextFile } from '@/lib/campaign-io'
 import type { OpposingListUnit, OpposingUnit, Sortie, UnitType } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
+import { StatusTag } from '@/components/dossier/StatusTag'
+import { BookForce } from '@/components/sortie/BookForce'
 import { Select, TextInput } from '@/components/sortie/fields'
 import { UnitListPicker } from '@/components/roster/UnitListPicker'
 import { UnitPhoto } from '@/components/roster/UnitPhoto'
@@ -33,7 +35,11 @@ function EnemyRow({ sortieId, unit }: { sortieId: string; unit: OpposingUnit }) 
       <div className="flex items-center gap-2.5">
         <UnitPhoto unit={unit} size={40} />
         <button type="button" onClick={() => setEditing(e => !e)} aria-expanded={editing} className="flex-1 min-w-0 flex flex-col text-left min-h-touch justify-center">
-          <span className="font-label font-bold text-base tracking-[0.5px] truncate">{unit.nameAndVariant}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className="font-label font-bold text-base tracking-[0.5px] truncate">{unit.nameAndVariant}</span>
+            {unit.commander && <StatusTag tone="keyword" className="shrink-0">Commander</StatusTag>}
+            {unit.reserve && <StatusTag tone="neutral" className="shrink-0">Reserve</StatusTag>}
+          </span>
           <span className="text-[13px] text-text-secondary">{statLine(unit)}</span>
         </button>
         <button type="button" onClick={() => removeOpposingUnit(sortieId, unit.id)} aria-label={`Remove ${unit.nameAndVariant}`}
@@ -100,8 +106,8 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
   const list = campaign.opposingForceList ?? []
   const fileRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
-  // With an Opposing Force list to check from, the unit search waits for "+ Add enemy units".
-  const [mode, setMode] = useState<'pick' | null>(force.length === 0 && list.length === 0 ? 'pick' : null)
+  // The campaign book and the Opposing Force list come first; the unit search waits for "+ Add enemy units".
+  const [mode, setMode] = useState<'pick' | null>(null)
   const [picked, setPicked] = useState<UnitListEntry | null>(null)
   const [copies, setCopies] = useState(1)
 
@@ -153,6 +159,8 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
       </p>
       {note && <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'm-0 text-sm text-text-secondary' : 'm-0 text-sm text-danger'}>{note.text}</p>}
 
+      <BookForce sortie={sortie} />
+
       {list.length > 0 ? <OpposingList sortie={sortie} list={list} /> : (
         <p className="m-0 text-[13px] text-text-secondary">
           Playing a campaign? Build an <Link href="/roster/opposing" className="text-result underline">Opposing Force Roster</Link> once, then check units off here each sortie.
@@ -203,9 +211,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
           ) : (
             <UnitListPicker emplacements onPick={entry => { setPicked(entry); setCopies(1) }} />
           )}
-          {(force.length > 0 || list.length > 0) && (
-            <DossierButton variant="secondary" className="self-start border-line text-text-secondary" onClick={() => { setPicked(null); setMode(null) }}>Cancel</DossierButton>
-          )}
+          <DossierButton variant="secondary" className="self-start border-line text-text-secondary" onClick={() => { setPicked(null); setMode(null) }}>Cancel</DossierButton>
         </div>
       )}
 

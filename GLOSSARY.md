@@ -85,6 +85,13 @@ _Avoid_: Drop Deck, deployed units, lance
 The enemy units a sortie's Campaign Book entry tells the player to field, set up in Sortie Setup step 6. They belong to that sortie only and never join the Player Force or count in the books.
 _Avoid_: OpFor (in user-facing text), enemy force, AI force
 
+**Book Opposing Force**:
+A sortie's Opposing Force as its Campaign Book entry lists it (units, Skill, Commander, AI deck, which units start in reserve), loaded in one tap in Sortie Setup step 6. Scouring Sands is the first book entered. Some extra units join only when the player has, or lacks, a Keyword.
+_Avoid_: preset, suggested force, OpFor template
+
+**Commander**:
+The enemy unit the book names to lead an Opposing Force. Not the same as the player's Force Commander.
+
 **Emplacement**:
 A fixed gun position (TP BD on its card, e.g. the Scouring Sands Light and Medium Emplacements). It never moves, has only a Weapons critical track, and is fielded only in an Opposing Force. MegaMek's catalog has none, so they're entered by hand.
 _Avoid_: Turret, bunker, building

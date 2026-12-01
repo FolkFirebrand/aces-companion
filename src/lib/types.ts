@@ -163,6 +163,10 @@ export interface OpposingUnit extends Omit<Unit, 'pilotId' | 'totalSpEarned' | '
   skill: number
   /** The Opposing Force list unit this was checked from in Sortie Setup step 6, if any. */
   listUnitId?: string
+  /** The book names this unit the force's Commander. */
+  commander?: true
+  /** The book holds this unit in reserve at the start. */
+  reserve?: true
 }
 
 /** A unit on the campaign's Opposing Force list; an uploaded file may give it a Skill (default 4). */
