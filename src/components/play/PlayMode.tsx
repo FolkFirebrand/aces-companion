@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useCampaignStore } from '@/store/campaign'
-import { selectEffectivePilot, selectPilotEdgeTokens, selectPilotSkill } from '@/store/selectors'
+import { selectEffectivePilot, selectPilotEdgeTokens, selectPilotSkill, selectSortieUnit } from '@/store/selectors'
 import { sideSummary, sortieBattle, unitBattle } from '@/lib/battle'
 import type { SideSummary } from '@/lib/battle'
 import { opposingForcePv } from '@/lib/opposing-force'
@@ -87,8 +87,9 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   const setTabletView = (v: View) => update({ tabletView: v })
 
   const player: Card[] = sortie.fieldedUnits.flatMap(f => {
-    const unit = campaign.units.find(u => u.id === f.unitId)
-    if (!unit) return []
+    const rosterUnit = campaign.units.find(u => u.id === f.unitId)
+    if (!rosterUnit) return []
+    const unit = selectSortieUnit(sortie, rosterUnit)
     const stored = f.pilotId ? campaign.namedPilots.find(p => p.id === f.pilotId) : undefined
     const pilot = stored ? selectEffectivePilot(campaign, stored) : undefined
     return [{

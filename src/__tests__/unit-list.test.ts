@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react'
 import { useCampaignStore } from '@/store/campaign'
+import { selectSortieUnit } from '@/store/selectors'
 import { convertCatalog, isAcesType, omniConfigurations, searchUnitList, sortUnitList, specialCode, unitFromEntry, unitListFactions, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
 import { ALL_STEP_IDS } from '@/lib/steps'
 import type { CatalogUnit, FactionCatalog } from '@/lib/unit-list/convert'
@@ -188,6 +189,27 @@ describe('OMNI configurations from the unit list', () => {
 
     act(() => store().reopenSortie(sortieId))
     expect(store().campaign.units[0]).toMatchObject({ nameAndVariant: 'Goth A', pvAtSkill4: 40, unitListId: 'Goth_A', ene: true })
+  })
+
+  it('a reconfigured OMNI plays its sortie in the new configuration while the roster keeps the old one until completion', () => {
+    const store = useCampaignStore.getState
+    store().resetStore()
+    const gothA = OMNI_LIST.find(e => e.id === 'Goth_A')!
+    const gothB = OMNI_LIST.find(e => e.id === 'Goth_B')!
+    let sortieId = ''
+    act(() => {
+      store().addUnit({ id: 'g1', ...unitFromEntry(gothA), pilotId: null })
+      sortieId = store().addSortie()
+      store().setFielded(sortieId, 'g1', true)
+      store().reconfigureOmni(sortieId, 'g1', unitListName(gothB), gothB.pv, gothB)
+    })
+    const sortie = store().campaign.sorties[0]
+
+    expect(selectSortieUnit(sortie, store().campaign.units[0])).toMatchObject({
+      id: 'g1', nameAndVariant: 'Goth B', pvAtSkill4: 43, unitListId: 'Goth_B', ene: false, armor: gothB.armor, structure: gothB.structure,
+    })
+    expect(sortie.fieldedUnits[0]).toMatchObject({ nameAndVariant: 'Goth B', pvAtSkill4: 43, ene: false })
+    expect(store().campaign.units[0]).toMatchObject({ nameAndVariant: 'Goth A', unitListId: 'Goth_A' })
   })
 })
 

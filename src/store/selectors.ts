@@ -1,4 +1,4 @@
-import type { NamedPilot, Sortie, Campaign, Unit, FieldedUnit, CrewOutcome, PilotShare, StatTrack, SetupDraft } from '@/lib/types'
+import type { NamedPilot, Sortie, Campaign, Unit, FieldedUnit, CrewOutcome, PilotShare, PurchaseEntry, StatTrack, SetupDraft } from '@/lib/types'
 import { UNIT_TYPES } from '@/lib/types'
 import { REPAIR_MULTIPLIERS } from '@/lib/types'
 import {
@@ -184,12 +184,31 @@ export function selectNextSortieNote(campaign: Campaign): string | null {
   return latest?.nextSortieNote.trim() || null
 }
 
+export type OmniReconfiguration = Extract<PurchaseEntry, { kind: 'omni' }>
+
+/** The OMNI reconfiguration a sortie made to a unit, if any; the latest one wins. */
+export function selectReconfiguration(sortie: Sortie, unitId: string): OmniReconfiguration | undefined {
+  const found = [...sortie.purchases].reverse().find(p => p.kind === 'omni' && p.unitId === unitId)
+  return found?.kind === 'omni' ? found : undefined
+}
+
+/** A unit in its new configuration; its pilot, photo and history stay its own. */
+export function reconfiguredUnit(unit: Unit, omni: OmniReconfiguration): Unit {
+  return { ...unit, ...omni.toUnit, nameAndVariant: omni.toName, pvAtSkill4: omni.toPv }
+}
+
+/**
+ * A unit as a sortie fields it. An OMNI reconfigured in setup step 5 plays the battle in its new configuration;
+ * the roster takes it on when the sortie is completed (ADR 0002).
+ */
+export function selectSortieUnit(sortie: Sortie, unit: Unit): Unit {
+  const omni = selectReconfiguration(sortie, unit.id)
+  return omni ? reconfiguredUnit(unit, omni) : unit
+}
+
 // An OMNI reconfigured in this sortie's setup is fielded at its new PV.
 export function selectFieldedPv(sortie: Sortie): number {
-  return sortie.fieldedUnits.reduce((sum, f) => {
-    const omni = [...sortie.purchases].reverse().find(p => p.kind === 'omni' && p.unitId === f.unitId)
-    return sum + (omni && omni.kind === 'omni' ? omni.toPv : f.pvAtSkill4)
-  }, 0)
+  return sortie.fieldedUnits.reduce((sum, f) => sum + (selectReconfiguration(sortie, f.unitId)?.toPv ?? f.pvAtSkill4), 0)
 }
 
 export function selectParticipatingPilotIds(sortie: Sortie): string[] {

@@ -1,5 +1,5 @@
 import type { AppliedEffects, Campaign, MemorialEntry, NamedPilot, PurchaseEntry, Sortie, Unit } from './types'
-import { selectCrewOutcome, selectTrulyDestroyed } from '@/store/selectors'
+import { reconfiguredUnit, selectCrewOutcome, selectTrulyDestroyed } from '@/store/selectors'
 
 // Completing a sortie changes the Player Force all at once; reopening it must undo exactly that
 // (ADR 0002). Order: OMNI changes, then sales, then purchases appended to the roster.
@@ -11,7 +11,7 @@ export function applyPurchases(units: Unit[], purchases: PurchaseEntry[], effect
     const index = next.findIndex(u => u.id === p.unitId)
     if (index < 0) continue
     if (!effects.unitsBefore.some(u => u.id === p.unitId)) effects.unitsBefore.push(next[index])
-    next[index] = { ...next[index], ...p.toUnit, nameAndVariant: p.toName, pvAtSkill4: p.toPv }
+    next[index] = reconfiguredUnit(next[index], p)
   }
   for (const p of purchases) {
     if (p.kind !== 'sell') continue

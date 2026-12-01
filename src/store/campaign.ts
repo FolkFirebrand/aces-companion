@@ -17,7 +17,7 @@ import type { OpposingTemplate } from '@/lib/opposing-force'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { NAMED_PILOT_STARTING_SP, STARTING_SP, omniReconfigurationCost, purchasePrice, salePrice, unspentPvSp } from '@/lib/rules'
 import { applySortie, revertSortie } from '@/lib/sortie-effects'
-import { selectCanPilot } from './selectors'
+import { selectCanPilot, selectSortieUnit } from './selectors'
 import {
   CAMPAIGN_SCHEMA_VERSION, UPGRADE_STEPS, runUpgrades, createCampaignFile,
   readCampaignFile, hasCampaignData,
@@ -75,9 +75,9 @@ function withDraftSortie(campaign: Campaign, sortieId: string, change: (sortie: 
 function withBattle(campaign: Campaign, sortieId: string, change: (battle: SortieBattle, units: Record<string, Unit>) => SortieBattle) {
   const sortie = campaign.sorties.find(s => s.id === sortieId)
   if (!sortie || sortie.status !== 'draft') return { campaign }
-  // Cards are Fielded Units (the roster's units) and the sortie's Opposing Force (#42).
+  // Cards are Fielded Units (the roster's units, as this sortie configured them) and the sortie's Opposing Force (#42).
   const units: Record<string, Unit> = Object.fromEntries([
-    ...campaign.units.map(u => [u.id, u]),
+    ...campaign.units.map(u => [u.id, selectSortieUnit(sortie, u)]),
     ...(sortie.opposingForce ?? []).map(u => [u.id, { ...u, pilotId: null, totalSpEarned: 0 }]),
   ])
   const battle = change(sortieBattle(sortie.battle), units)
@@ -107,10 +107,27 @@ function addPurchaseTo(set: SetCampaign, sortieId: string, purchase: PurchaseEnt
     campaign: touch({
       ...s.campaign,
       sorties: s.campaign.sorties.map(s2 =>
-        s2.id === sortieId ? { ...s2, purchases: [...s2.purchases, purchase] } : s2
+        s2.id === sortieId ? withConfiguredFielded({ ...s2, purchases: [...s2.purchases, purchase] }, s.campaign.units) : s2
       ),
     }),
   }))
+}
+
+// What a Fielded Unit records of its unit.
+function fieldedStats(unit: Unit): Pick<FieldedUnit, 'nameAndVariant' | 'unitType' | 'pvAtSkill4' | 'size' | 'ene'> {
+  return { nameAndVariant: unit.nameAndVariant, unitType: unit.unitType, pvAtSkill4: unit.pvAtSkill4, size: unit.size, ene: unit.ene }
+}
+
+// Reconfiguring an OMNI, or undoing it, changes the unit already fielded in this sortie too.
+function withConfiguredFielded(sortie: Sortie, units: Unit[]): Sortie {
+  if (sortie.status !== 'draft') return sortie
+  return {
+    ...sortie,
+    fieldedUnits: sortie.fieldedUnits.map(f => {
+      const unit = units.find(u => u.id === f.unitId)
+      return unit ? { ...f, ...fieldedStats(selectSortieUnit(sortie, unit)) } : f
+    }),
+  }
 }
 
 function emptySetup(): SetupDraft {
@@ -443,8 +460,9 @@ export const useCampaignStore = create<CampaignStore>()(
           if (!sortie || sortie.status !== 'draft' || sortie.outcome === 'failed' || !sortie.battle) return s
           let changed = false
           const fieldedUnits = sortie.fieldedUnits.map(f => {
-            const unit = s.campaign.units.find(u => u.id === f.unitId)
-            if (f.setByHand || !unit || !sortie.battle!.units[f.unitId]) return f
+            const rosterUnit = s.campaign.units.find(u => u.id === f.unitId)
+            if (f.setByHand || !rosterUnit || !sortie.battle!.units[f.unitId]) return f
+            const unit = selectSortieUnit(sortie, rosterUnit)
             const marks = unitBattle(sortie.battle, f.unitId).committed
             const damage = battleDamageState(marks, unit)
             const cause = trulyDestroyedCause(marks, unit)
@@ -595,8 +613,7 @@ export const useCampaignStore = create<CampaignStore>()(
                 const pilotId = rosterPilot && !rosterPilot.wounded && selectCanPilot(rosterPilot, unit) && !others.some(f => f.pilotId === rosterPilot.id)
                   ? rosterPilot.id : null
                 const entry: FieldedUnit = {
-                  unitId, nameAndVariant: unit.nameAndVariant, unitType: unit.unitType,
-                  pvAtSkill4: unit.pvAtSkill4, size: unit.size, ene: unit.ene, pilotId,
+                  unitId, ...fieldedStats(selectSortieUnit(s2, unit)), pilotId,
                   damage: 'undamaged', autoTrulyDestroyed: null, salvageRoll: null, crewMode: 'roll', crewRoll: null,
                 }
                 return { ...s2, fieldedUnits: [...others, entry] }
@@ -770,7 +787,7 @@ export const useCampaignStore = create<CampaignStore>()(
             ...s.campaign,
             sorties: s.campaign.sorties.map(s2 =>
               s2.id === sortieId
-                ? { ...s2, purchases: s2.purchases.filter(p => p.id !== purchaseId) }
+                ? withConfiguredFielded({ ...s2, purchases: s2.purchases.filter(p => p.id !== purchaseId) }, s.campaign.units)
                 : s2
             ),
           }),
