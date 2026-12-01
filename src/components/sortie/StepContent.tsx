@@ -246,7 +246,7 @@ function OmniReconfigure({ sortie, unit }: Props & { unit: Unit }) {
     return (
       <div className="flex items-center gap-2 pl-[34px] text-[13px] text-text-secondary">
         <span className="flex-1">
-          Was {unit.nameAndVariant} ({done.fromPv} PV) · costs {done.spCost} SP
+          Was {done.fromName} ({done.fromPv} PV) · costs {done.spCost} SP
         </span>
         <button type="button" onClick={() => removePurchase(sortie.id, done.id)}
           aria-label={`Undo reconfiguring ${unit.nameAndVariant}`}

@@ -79,7 +79,7 @@ export interface CampaignLogRow {
 }
 
 // The paper Campaign Log, row by row: Warchest = previous + Earnings − Named Pilots' SP − Purchases.
-// A Failed Sortie is listed but changes nothing (ADR 0001).
+// A Failed Sortie is listed but changes nothing (ADR 0001), apart from OMNIs reconfigured in its setup (ADR 0011).
 export function selectCampaignLog(campaign: Campaign): CampaignLogRow[] {
   let warchest = campaign.startingWarchest
   return campaign.sorties.map((sortie, index) => {
@@ -88,7 +88,8 @@ export function selectCampaignLog(campaign: Campaign): CampaignLogRow[] {
     const namedPilotSp = counts
       ? computePilotShares(campaign, sortie, warchest, earnings).reduce((sum, p) => sum + p.share, 0) + sortie.legacyNamedPilotSp
       : 0
-    const purchases = counts ? sortie.purchases.reduce((sum, p) => sum + p.spCost, 0) : 0
+    const purchases = counts ? sortie.purchases.reduce((sum, p) => sum + p.spCost, 0)
+      : sortie.status === 'completed' ? selectKeptReconfigurationCost(sortie) : 0
     warchest += earnings - namedPilotSp - purchases
     return { sortie, playOrder: index + 1, status: sortie.status, counts, earnings, namedPilotSp, purchases, warchest }
   })
@@ -184,6 +185,11 @@ export function selectNextSortieNote(campaign: Campaign): string | null {
   return latest?.nextSortieNote.trim() || null
 }
 
+/** A Failed Sortie changes nothing, except OMNIs reconfigured in its setup: they stay and are paid for (ADR 0011). */
+export function selectKeptReconfigurationCost(sortie: Sortie): number {
+  return sortie.purchases.reduce((sum, p) => sum + (p.kind === 'omni' && p.fromUnit ? p.spCost : 0), 0)
+}
+
 export type OmniReconfiguration = Extract<PurchaseEntry, { kind: 'omni' }>
 
 /** The OMNI reconfiguration a sortie made to a unit, if any; the latest one wins. */
@@ -198,8 +204,8 @@ export function reconfiguredUnit(unit: Unit, omni: OmniReconfiguration): Unit {
 }
 
 /**
- * A unit as a sortie fields it. An OMNI reconfigured in setup step 5 plays the battle in its new configuration;
- * the roster takes it on when the sortie is completed (ADR 0002).
+ * A unit as a sortie fields it. An OMNI reconfigured in setup step 5 is already changed on the roster (ADR 0011);
+ * reconfigurations from older saves are only applied on completion, so the sortie overlays them.
  */
 export function selectSortieUnit(sortie: Sortie, unit: Unit): Unit {
   const omni = selectReconfiguration(sortie, unit.id)

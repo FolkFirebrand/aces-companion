@@ -1,6 +1,7 @@
 import { act } from '@testing-library/react'
 import { useCampaignStore } from '@/store/campaign'
-import { selectSortieUnit } from '@/store/selectors'
+import { selectSortieUnit, selectWarchestBalance } from '@/store/selectors'
+import type { PurchaseEntry } from '@/lib/types'
 import { convertCatalog, isAcesType, omniConfigurations, searchUnitList, sortUnitList, specialCode, unitFromEntry, unitListFactions, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
 import { ALL_STEP_IDS } from '@/lib/steps'
 import type { CatalogUnit, FactionCatalog } from '@/lib/unit-list/convert'
@@ -163,53 +164,112 @@ describe('OMNI configurations from the unit list', () => {
     expect(omniConfigurations(OMNI_LIST, OMNI_LIST.find(e => e.id === 'BMAtlas_AS7D')!)).toEqual([])
   })
 
-  it('reconfigure a linked unit: priced by the book, and the unit takes the new configuration’s stats on completion, keeping its pilot and photo', () => {
-    const store = useCampaignStore.getState
+  const gothA = OMNI_LIST.find(e => e.id === 'Goth_A')!
+  const gothB = OMNI_LIST.find(e => e.id === 'Goth_B')!
+  const store = useCampaignStore.getState
+  const omni = (sortieId: string) => store().campaign.sorties.find(s => s.id === sortieId)!.purchases.find(p => p.kind === 'omni')!
+
+  function reconfigureGoth(): string {
     store().resetStore()
-    const gothA = OMNI_LIST.find(e => e.id === 'Goth_A')!
-    const gothB = OMNI_LIST.find(e => e.id === 'Goth_B')!
     let sortieId = ''
     act(() => {
       store().addPilot({ id: 'p1', callsign: 'Ghost', pilotType: 'BattleMech', wounded: false, mvpCount: 0, totalSpEarned: 150, spSpentOnSkill: 0, spSpentOnEdgeTokens: 120, spSpentOnEdgeAbilities: 30, edgeAbilitiesLearned: [], campaignHistory: [] })
       store().addUnit({ id: 'g1', ...unitFromEntry(gothA), pilotId: 'p1', photoUrl: 'data:image/png;base64,x' })
       sortieId = store().addSortie()
+      store().setFielded(sortieId, 'g1', true)
       store().reconfigureOmni(sortieId, 'g1', unitListName(gothB), gothB.pv, gothB)
     })
+    return sortieId
+  }
 
-    expect(store().campaign.sorties[0].purchases[0]).toMatchObject({ kind: 'omni', toName: 'Goth B', toPv: 43, spCost: 120 })
-
+  function finish(sortieId: string) {
     act(() => {
       ALL_STEP_IDS.forEach(step => store().setStepDone(sortieId, step, true))
       store().completeSortie(sortieId)
     })
-    expect(store().campaign.units[0]).toMatchObject({
-      id: 'g1', nameAndVariant: 'Goth B', pvAtSkill4: 43, unitListId: 'Goth_B', ene: false, abilities: ['OMNI'],
-      pilotId: 'p1', photoUrl: 'data:image/png;base64,x',
-    })
+  }
 
-    act(() => store().reopenSortie(sortieId))
-    expect(store().campaign.units[0]).toMatchObject({ nameAndVariant: 'Goth A', pvAtSkill4: 40, unitListId: 'Goth_A', ene: true })
+  const AS_GOTH_A = { nameAndVariant: 'Goth A', pvAtSkill4: 40, unitListId: 'Goth_A', ene: true, pilotId: 'p1', photoUrl: 'data:image/png;base64,x' }
+  const AS_GOTH_B = { id: 'g1', nameAndVariant: 'Goth B', pvAtSkill4: 43, unitListId: 'Goth_B', ene: false, abilities: ['OMNI'], pilotId: 'p1', photoUrl: 'data:image/png;base64,x' }
+
+  it('reconfigure a linked unit: priced by the book, and the roster takes the new configuration’s stats at once, keeping its pilot and photo', () => {
+    const sortieId = reconfigureGoth()
+
+    expect(omni(sortieId)).toMatchObject({ kind: 'omni', toName: 'Goth B', toPv: 43, spCost: 120 })
+    expect(store().campaign.units[0]).toMatchObject({ ...AS_GOTH_B, armor: gothB.armor, structure: gothB.structure })
+    expect(store().campaign.sorties[0].fieldedUnits[0]).toMatchObject({ nameAndVariant: 'Goth B', pvAtSkill4: 43, ene: false })
   })
 
-  it('a reconfigured OMNI plays its sortie in the new configuration while the roster keeps the old one until completion', () => {
-    const store = useCampaignStore.getState
+  it('stays reconfigured through completing and reopening the sortie', () => {
+    const sortieId = reconfigureGoth()
+
+    finish(sortieId)
+    expect(store().campaign.units[0]).toMatchObject(AS_GOTH_B)
+
+    act(() => store().reopenSortie(sortieId))
+    expect(store().campaign.units[0]).toMatchObject(AS_GOTH_B)
+  })
+
+  it('goes back to the old configuration on undo, keeping a pilot assigned since', () => {
+    const sortieId = reconfigureGoth()
+    act(() => store().assignPilot('g1', null))
+
+    act(() => store().removePurchase(sortieId, omni(sortieId).id))
+
+    expect(store().campaign.units[0]).toMatchObject({ ...AS_GOTH_A, pilotId: null })
+    expect(store().campaign.sorties[0].fieldedUnits[0]).toMatchObject({ nameAndVariant: 'Goth A', pvAtSkill4: 40 })
+  })
+
+  it('goes back to the old configuration when its draft sortie is deleted', () => {
+    const sortieId = reconfigureGoth()
+
+    act(() => store().deleteSortie(sortieId))
+
+    expect(store().campaign.units[0]).toMatchObject(AS_GOTH_A)
+  })
+
+  it('stays reconfigured and is paid for when the sortie is Failed', () => {
+    const sortieId = reconfigureGoth()
+    const warchest = selectWarchestBalance(store().campaign)
+    act(() => store().updateSortie(sortieId, { outcome: 'failed' }))
+
+    finish(sortieId)
+
+    expect(store().campaign.sorties[0].status).toBe('completed')
+    expect(store().campaign.units[0]).toMatchObject(AS_GOTH_B)
+    expect(selectWarchestBalance(store().campaign)).toBe(warchest - 120)
+  })
+
+  it('leaves the Starting Warchest alone: the reconfiguration is a purchase, not a change to the starting force', () => {
     store().resetStore()
-    const gothA = OMNI_LIST.find(e => e.id === 'Goth_A')!
-    const gothB = OMNI_LIST.find(e => e.id === 'Goth_B')!
+    act(() => { store().addUnit({ id: 'g1', ...unitFromEntry(gothA), pilotId: null }) })
+    const starting = store().campaign.startingWarchest
     let sortieId = ''
     act(() => {
-      store().addUnit({ id: 'g1', ...unitFromEntry(gothA), pilotId: null })
       sortieId = store().addSortie()
-      store().setFielded(sortieId, 'g1', true)
       store().reconfigureOmni(sortieId, 'g1', unitListName(gothB), gothB.pv, gothB)
     })
-    const sortie = store().campaign.sorties[0]
 
-    expect(selectSortieUnit(sortie, store().campaign.units[0])).toMatchObject({
-      id: 'g1', nameAndVariant: 'Goth B', pvAtSkill4: 43, unitListId: 'Goth_B', ene: false, armor: gothB.armor, structure: gothB.structure,
-    })
-    expect(sortie.fieldedUnits[0]).toMatchObject({ nameAndVariant: 'Goth B', pvAtSkill4: 43, ene: false })
-    expect(store().campaign.units[0]).toMatchObject({ nameAndVariant: 'Goth A', unitListId: 'Goth_A' })
+    expect(store().campaign.startingWarchest).toBe(starting)
+  })
+
+  it('applies a reconfiguration saved before the roster changed at once (no fromUnit) when the sortie is completed', () => {
+    const sortieId = reconfigureGoth()
+    const { fromUnit, ...legacy } = omni(sortieId) as Extract<PurchaseEntry, { kind: 'omni' }>
+    act(() => useCampaignStore.setState(s => ({
+      campaign: {
+        ...s.campaign,
+        units: s.campaign.units.map(u => ({ ...fromUnit!, pilotId: u.pilotId })),
+        sorties: s.campaign.sorties.map(x => ({ ...x, purchases: [legacy] })),
+      },
+    })))
+    expect(selectSortieUnit(store().campaign.sorties[0], store().campaign.units[0])).toMatchObject(AS_GOTH_B)
+
+    finish(sortieId)
+    expect(store().campaign.units[0]).toMatchObject(AS_GOTH_B)
+
+    act(() => store().reopenSortie(sortieId))
+    expect(store().campaign.units[0]).toMatchObject(AS_GOTH_A)
   })
 })
 

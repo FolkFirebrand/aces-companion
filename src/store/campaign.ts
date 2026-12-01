@@ -17,7 +17,8 @@ import type { OpposingTemplate } from '@/lib/opposing-force'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { NAMED_PILOT_STARTING_SP, STARTING_SP, omniReconfigurationCost, purchasePrice, salePrice, unspentPvSp } from '@/lib/rules'
 import { applySortie, revertSortie } from '@/lib/sortie-effects'
-import { selectCanPilot, selectSortieUnit } from './selectors'
+import { reconfiguredUnit, selectCanPilot, selectSortieUnit } from './selectors'
+import type { OmniReconfiguration } from './selectors'
 import {
   CAMPAIGN_SCHEMA_VERSION, UPGRADE_STEPS, runUpgrades, createCampaignFile,
   readCampaignFile, hasCampaignData,
@@ -54,7 +55,38 @@ const trackField: Record<StatTrack, 'spSpentOnSkill' | 'spSpentOnEdgeTokens' | '
 // again after every change so no route in (setup, Build the Force, an upload, a loaded file) can leave it stale.
 function settle(campaign: Campaign): Campaign {
   if (!selectCanEditStartingForce(campaign)) return campaign
-  return { ...campaign, startingWarchest: campaign.warchestBase + unspentPvSp(campaign.units) }
+  return { ...campaign, startingWarchest: campaign.warchestBase + unspentPvSp(startingForcePv(campaign)) }
+}
+
+// An OMNI reconfigured in a draft sortie is paid for as a purchase, so the force is set up at its PV from before.
+function startingForcePv(campaign: Pick<Campaign, 'units' | 'sorties'>): { pvAtSkill4: number }[] {
+  const pvBefore = new Map<string, number>()
+  for (const sortie of campaign.sorties) {
+    if (sortie.status !== 'draft') continue
+    for (const p of sortie.purchases) {
+      if (p.kind === 'omni' && p.fromUnit && !pvBefore.has(p.unitId)) pvBefore.set(p.unitId, p.fromUnit.pvAtSkill4)
+    }
+  }
+  return campaign.units.map(u => ({ pvAtSkill4: pvBefore.get(u.id) ?? u.pvAtSkill4 }))
+}
+
+// The unit's own things (pilot, SP, photo) stay as they are now when its old configuration comes back.
+const UNIT_OWN_FIELDS = ['pilotId', 'totalSpEarned', 'photoUrl', 'currentSkill'] as const
+
+function unreconfiguredUnit(current: Unit, before: Unit): Unit {
+  const unit: Unit = { ...before }
+  for (const key of UNIT_OWN_FIELDS) {
+    if (current[key] === undefined) delete unit[key]
+    else Object.assign(unit, { [key]: current[key] })
+  }
+  return unit
+}
+
+// Undoes a draft sortie's OMNI reconfigurations on the roster, latest first.
+function undoReconfigurations(units: Unit[], purchases: PurchaseEntry[]): Unit[] {
+  return [...purchases].reverse().reduce((next, p) => (p.kind === 'omni' && p.fromUnit
+    ? next.map(u => (u.id === p.unitId ? unreconfiguredUnit(u, p.fromUnit!) : u))
+    : next), units)
 }
 
 function touch(campaign: Campaign): Campaign {
@@ -200,7 +232,7 @@ interface CampaignStore {
   setStepDone: (sortieId: string, stepId: string, done: boolean) => void
   buyUnit: (sortieId: string, unit: Unit) => void
   sellUnit: (sortieId: string, unitId: string) => void
-  /** `toEntry`, a configuration from the unit list, also brings that configuration's stats on completion. */
+  /** `toEntry`, a configuration from the unit list, also brings that configuration's stats. */
   reconfigureOmni: (sortieId: string, unitId: string, toName: string, toPv: number, toEntry?: UnitListEntry) => void
   /** Returns why the sortie wasn't completed (or wasn't saved), or null when it was. */
   completeSortie: (sortieId: string) => string | null
@@ -312,8 +344,8 @@ export const useCampaignStore = create<CampaignStore>()(
           // While the force is set up, a typed Starting Warchest sets the base under the unspent-PV SP.
           if (partial.startingWarchest !== undefined && selectCanEditStartingForce(s.campaign)) {
             const { startingWarchest, ...rest } = partial
-            const units = rest.units ?? s.campaign.units
-            return { campaign: touch({ ...s.campaign, ...rest, warchestBase: startingWarchest - unspentPvSp(units) }) }
+            const force = { units: rest.units ?? s.campaign.units, sorties: rest.sorties ?? s.campaign.sorties }
+            return { campaign: touch({ ...s.campaign, ...rest, warchestBase: startingWarchest - unspentPvSp(startingForcePv(force)) }) }
           }
           return { campaign: touch({ ...s.campaign, ...partial }) }
         }),
@@ -562,7 +594,11 @@ export const useCampaignStore = create<CampaignStore>()(
         })),
 
       deleteSortie: (id) =>
-        set(s => ({ campaign: touch({ ...s.campaign, sorties: s.campaign.sorties.filter(s2 => s2.id !== id) }) })),
+        set(s => {
+          const sortie = s.campaign.sorties.find(s2 => s2.id === id)
+          const units = sortie?.status === 'draft' ? undoReconfigurations(s.campaign.units, sortie.purchases) : s.campaign.units
+          return { campaign: touch({ ...s.campaign, units, sorties: s.campaign.sorties.filter(s2 => s2.id !== id) }) }
+        }),
 
       setStepDone: (sortieId, stepId, done) =>
         set(s => ({
@@ -588,15 +624,27 @@ export const useCampaignStore = create<CampaignStore>()(
         })
       },
 
-      reconfigureOmni: (sortieId, unitId, toName, toPv, toEntry) => {
-        const unit = get().campaign.units.find(u => u.id === unitId)
-        if (!unit) return
-        addPurchaseTo(set, sortieId, {
-          id: uuidv4(), kind: 'omni', unitId, fromName: unit.nameAndVariant, toName,
-          fromPv: unit.pvAtSkill4, toPv, spCost: omniReconfigurationCost(unit.pvAtSkill4, toPv, unit.size ?? 1),
-          ...(toEntry ? { toUnit: configurationStats(toEntry) } : {}),
-        })
-      },
+      // The roster's unit changes now: it is fielded in the new configuration (ADR 0011).
+      reconfigureOmni: (sortieId, unitId, toName, toPv, toEntry) =>
+        set(s => {
+          const unit = s.campaign.units.find(u => u.id === unitId)
+          const sortie = s.campaign.sorties.find(s2 => s2.id === sortieId)
+          if (!unit || sortie?.status !== 'draft') return s
+          const omni: OmniReconfiguration = {
+            id: uuidv4(), kind: 'omni', unitId, fromName: unit.nameAndVariant, toName,
+            fromPv: unit.pvAtSkill4, toPv, spCost: omniReconfigurationCost(unit.pvAtSkill4, toPv, unit.size ?? 1),
+            ...(toEntry ? { toUnit: configurationStats(toEntry) } : {}), fromUnit: unit,
+          }
+          const units = s.campaign.units.map(u => (u.id === unitId ? reconfiguredUnit(u, omni) : u))
+          return {
+            campaign: touch({
+              ...s.campaign,
+              units,
+              sorties: s.campaign.sorties.map(s2 =>
+                s2.id === sortieId ? withConfiguredFielded({ ...s2, purchases: [...s2.purchases, omni] }, units) : s2),
+            }),
+          }
+        }),
 
       setFielded: (sortieId, unitId, fielded) =>
         set(s => {
@@ -782,16 +830,20 @@ export const useCampaignStore = create<CampaignStore>()(
         }),
 
       removePurchase: (sortieId, purchaseId) =>
-        set(s => ({
-          campaign: touch({
-            ...s.campaign,
-            sorties: s.campaign.sorties.map(s2 =>
-              s2.id === sortieId
-                ? withConfiguredFielded({ ...s2, purchases: s2.purchases.filter(p => p.id !== purchaseId) }, s.campaign.units)
-                : s2
-            ),
-          }),
-        })),
+        set(s => {
+          const sortie = s.campaign.sorties.find(s2 => s2.id === sortieId)
+          const purchase = sortie?.purchases.find(p => p.id === purchaseId)
+          if (!sortie || !purchase) return s
+          const units = sortie.status === 'draft' ? undoReconfigurations(s.campaign.units, [purchase]) : s.campaign.units
+          return {
+            campaign: touch({
+              ...s.campaign,
+              units,
+              sorties: s.campaign.sorties.map(s2 =>
+                s2.id === sortieId ? withConfiguredFielded({ ...s2, purchases: s2.purchases.filter(p => p.id !== purchaseId) }, units) : s2),
+            }),
+          }
+        }),
 
       exportCampaignFile: (now = new Date()) => createCampaignFile(get().campaign, now),
 
