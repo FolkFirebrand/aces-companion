@@ -1,8 +1,11 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { bookForcePv, bookForceTemplates, bookForceUnits, bookSortieFor, bookUnitPool, hasKeyword } from '@/lib/book-forces'
+import { bookForceGroups, bookForceName, bookForcePv, bookForceTemplates, bookForceUnits, bookSortieFor, bookUnitPool, hasKeyword } from '@/lib/book-forces'
 import type { BookSortie } from '@/lib/book-forces'
 import { SCOURING_SANDS } from '@/lib/campaign-books/scouring-sands'
+import { SNOWBLIND } from '@/lib/campaign-books/snowblind'
+import { CAMPAIGN_BOOKS, campaignBookFor } from '@/lib/campaign-books'
+import { groupByForce } from '@/lib/opposing-force'
 import { HAND_ENTERED_UNITS } from '@/lib/unit-list/emplacements'
 import { UNIT_LIST } from '@/lib/unit-list/manifest'
 import type { UnitListFile } from '@/lib/unit-list/convert'
@@ -101,5 +104,72 @@ describe('the book’s unit pool', () => {
     expect(keys).toContain('BMThunderboltIIC@3')
     expect(keys).toContain('Heavy Emplacement (AC/20)@4')
     expect(pool.every(u => !u.commander && !u.deploy)).toBe(true)
+  })
+})
+
+describe('Snowblind Opposing Forces', () => {
+  const snowblind = (n: number) => SNOWBLIND.sorties.find(s => s.number === n)!
+  const groups = (n: number) => bookForceGroups(snowblind(n), false)
+
+  it('has sorties 1–20, each force with at most one Commander', () => {
+    expect(SNOWBLIND.sorties.map(s => s.number)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
+    for (const s of SNOWBLIND.sorties) {
+      for (const g of bookForceGroups(s, false)) expect(g.units.filter(u => u.commander).length).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('finds every unit but the two missile emplacements, whose cards aren’t entered yet', () => {
+    const units = SNOWBLIND.sorties.flatMap(s => bookForceGroups(s, false).flatMap(g => g.units))
+    expect(new Set(bookForceTemplates(units, ENTRIES).missing)).toEqual(new Set([
+      'Medium Missile Emplacement (2x SRM-6)', 'Heavy Missile Emplacement (LRM-20)',
+    ]))
+  })
+
+  // 07, 09, 10, 12, 13, 14 and 17 print totals that don't add up (07 and 10 also wait on the missile emplacements).
+  it.each([1, 2, 3, 4, 5, 6, 8, 11, 15, 16, 18, 19, 20])('sortie %i adds up to the book’s PV, force by force', n => {
+    for (const g of groups(n)) expect(bookForcePv(g.units, ENTRIES)).toBe(g.bookPv)
+  })
+
+  it('names each force with its faction, as the book prints it', () => {
+    expect(groups(18).map(g => bookForceName(SNOWBLIND, g))).toEqual(['Pirate Occupation Force', 'Joiner Cavalry Star'])
+    expect(groups(5).map(g => bookForceName(SNOWBLIND, g))).toEqual(['Joiners', 'Deniers'])
+    expect(bookForceName(SNOWBLIND, groups(1)[0])).toBe('Trial of Refusal')
+    expect(bookForceName(SCOURING_SANDS, bookForceGroups(SCOURING_SANDS.sorties[0], false)[0])).toBe('Clan Jade Falcon Probe')
+  })
+
+  it('gives sortie 18’s two forces their own command decks and Commanders', () => {
+    expect(groups(18).map(g => [g.commandDeck, g.startingCard, g.units.length, g.units.filter(u => u.commander).length]))
+      .toEqual([['Pirate', 'A', 6, 1], ['MechWarrior, Rasalhague Dominion', 'A', 5, 1]])
+  })
+
+  it('marks sortie 04’s convoy allied and in Forced Withdrawal', () => {
+    const [opposing, allied] = groups(4)
+    expect(opposing.allied).toBeUndefined()
+    expect(allied).toMatchObject({ allied: true, forcedWithdrawal: true, startingCard: 'E' })
+  })
+
+  it('tags templates with their force, so the two forces stay apart', () => {
+    const [pirates, joiners] = groups(18)
+    const a = bookForceTemplates(pirates.units, ENTRIES, { force: bookForceName(SNOWBLIND, pirates) }).templates
+    const b = bookForceTemplates(joiners.units, ENTRIES, { force: bookForceName(SNOWBLIND, joiners) }).templates
+    const grouped = groupByForce([...a, ...b])
+    expect(grouped.map(g => [g.force, g.units.length])).toEqual([['Pirate Occupation Force', 6], ['Joiner Cavalry Star', 5]])
+
+    const [, convoy] = groups(4)
+    expect(bookForceTemplates(convoy.units, ENTRIES, { force: 'Joiner Convoy', allied: true }).templates.every(t => t.allied)).toBe(true)
+  })
+
+  it('pools second forces’ units too', () => {
+    const keys = bookUnitPool(SNOWBLIND).map(u => `${u.unitId}@${u.skill}`)
+    expect(keys).toContain('BMNovaCat_Prime@2')
+    expect(keys).toContain('CVManticoreHeavyTank@3')
+  })
+})
+
+describe('campaign books', () => {
+  it('falls back to Scouring Sands when the campaign has none', () => {
+    expect(CAMPAIGN_BOOKS.map(b => b.id)).toEqual(['scouring-sands', 'snowblind'])
+    expect(campaignBookFor(undefined).id).toBe('scouring-sands')
+    expect(campaignBookFor('snowblind').name).toBe('Snowblind')
   })
 })

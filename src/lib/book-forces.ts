@@ -20,24 +20,47 @@ export interface BookUnit {
   deploy?: BookDeployment
 }
 
-export interface BookSortie {
-  number: number
+/** One force the book lists for a sortie, with its own command deck. */
+export interface BookForceGroup {
   /** The force's name without the faction, e.g. "Probe". */
   force: string
+  /** The faction, when it differs from the book's (Snowblind's Pirates, Joiners and Deniers); blank for none. */
+  faction?: string
   /** The PV the book prints, at the units' Skills. A few printed totals don't add up; the app shows its own sum too. */
   bookPv: number
   commandDeck: string
   startingCard: string
   units: BookUnit[]
+  /** Fights on the player's side, though the Aces deck runs it. */
+  allied?: true
+  /** The force starts the sortie in Forced Withdrawal. */
+  forcedWithdrawal?: true
+}
+
+export interface BookSortie extends BookForceGroup {
+  number: number
   /** Extra units that join only if the player has (or lacks) a keyword; `takesCommand` moves the Commander to them. */
   keyword?: { name: string; addsUnitsIf: 'have' | 'lack'; units: BookUnit[]; takesCommand?: true }
+  /** A second force in the same sortie (Snowblind 04, 05 and 18), listed after the first. */
+  otherForces?: BookForceGroup[]
 }
 
 export interface CampaignBook {
   id: string
   name: string
+  /** The faction every force belongs to, unless a force names its own. */
   faction: string
   sorties: BookSortie[]
+}
+
+/** A force's full name as the book prints it, e.g. "Pirate Occupation Force". */
+export function bookForceName(book: CampaignBook, group: BookForceGroup): string {
+  return [group.faction ?? book.faction, group.force].filter(Boolean).join(' ')
+}
+
+/** Every force a sortie fields, the first with its keyword units applied; one entry for most sorties. */
+export function bookForceGroups(sortie: BookSortie, hasKeyword: boolean): BookForceGroup[] {
+  return [{ ...sortie, units: bookForceUnits(sortie, hasKeyword) }, ...(sortie.otherForces ?? [])]
 }
 
 /** The units a sortie fields: its own, plus the keyword units when they apply (who then take command if the book says so). */
@@ -54,8 +77,13 @@ export function hasKeyword(keywords: string[], name: string): boolean {
   return keywords.some(k => k.trim().toUpperCase() === want)
 }
 
-/** The book units as Opposing Force templates, in book order; ids not on the unit list come back in `missing`. */
-export function bookForceTemplates(units: BookUnit[], entries: UnitListEntry[]): { templates: OpposingTemplate[]; missing: string[] } {
+/**
+ * The book units as Opposing Force templates, in book order; ids not on the unit list come back in `missing`. `group`
+ * labels each unit with its force, for a sortie with more than one.
+ */
+export function bookForceTemplates(
+  units: BookUnit[], entries: UnitListEntry[], group?: { force: string; allied?: true },
+): { templates: OpposingTemplate[]; missing: string[] } {
   const byId = new Map(entries.map(e => [e.id, e]))
   const templates: OpposingTemplate[] = []
   const missing: string[] = []
@@ -66,6 +94,8 @@ export function bookForceTemplates(units: BookUnit[], entries: UnitListEntry[]):
       ...opposingTemplate(unitFromEntry(entry), u.skill),
       ...(u.commander ? { commander: true as const } : {}),
       ...(u.deploy === 'reserve' ? { reserve: true as const } : {}),
+      ...(group ? { force: group.force } : {}),
+      ...(group?.allied ? { allied: true as const } : {}),
     })
   }
   return { templates, missing }
@@ -77,12 +107,12 @@ export function bookForcePv(units: BookUnit[], entries: UnitListEntry[]): number
   return units.reduce((sum, u) => sum + pvAtSkill(byId.get(u.unitId)?.pv ?? 0, u.skill), 0)
 }
 
-/** Every distinct unit and Skill the book's Opposing Forces use, keyword units included, in order of first use. */
+/** Every distinct unit and Skill the book's sorties field, keyword units and second forces included, in order of first use. */
 export function bookUnitPool(book: CampaignBook): BookUnit[] {
   const seen = new Set<string>()
   const pool: BookUnit[] = []
   for (const sortie of book.sorties) {
-    for (const u of [...sortie.units, ...(sortie.keyword?.units ?? [])]) {
+    for (const u of [...sortie.units, ...(sortie.keyword?.units ?? []), ...(sortie.otherForces ?? []).flatMap(g => g.units)]) {
       const key = `${u.unitId}@${u.skill}`
       if (seen.has(key)) continue
       seen.add(key)

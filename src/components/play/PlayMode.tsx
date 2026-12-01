@@ -7,11 +7,12 @@ import { useCampaignStore } from '@/store/campaign'
 import { selectEffectivePilot, selectPilotEdgeTokens, selectPilotSkill, selectSortieUnit } from '@/store/selectors'
 import { sideSummary, sortieBattle, unitBattle } from '@/lib/battle'
 import type { SideSummary } from '@/lib/battle'
-import { opposingForcePv } from '@/lib/opposing-force'
+import { groupByForce, opposingForcePv } from '@/lib/opposing-force'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { usePlayView } from '@/lib/usePlayView'
 import type { Sortie, Unit, UnitBattle } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
+import { StatusTag } from '@/components/dossier/StatusTag'
 import { BattleCard } from './BattleCard'
 import type { BattleCardActions } from './BattleCard'
 import { cn } from '@/lib/utils'
@@ -25,6 +26,9 @@ interface Card {
   skill: number
   /** The Named Pilot's Edge Tokens stat; only piloted Player Force cards have one (#45). */
   edgeTokens?: number
+  /** The book force an Opposing Force card belongs to, when the sortie fields more than one. */
+  force?: string
+  allied?: true
 }
 
 type Side = 'player' | 'opposing'
@@ -58,6 +62,8 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
     discard: () => discardBattle(sortieId, unitId),
     setNotes: notes => setBattleNotes(sortieId, unitId, notes),
   })
+  // A sortie with two book forces (or an allied one) shows each under its own heading.
+  const groups = groupByForce(cards)
   return (
     <section className="flex flex-col gap-2 min-w-0">
       <div className="flex justify-between items-baseline gap-2 px-1 pb-1 border-b-2 border-line">
@@ -65,9 +71,19 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
         <span className="text-xs text-text-secondary text-right">{summaryText(summary)}{extra ? ` · ${extra}` : ''}</span>
       </div>
       {cards.length === 0 && <p className="m-0 px-1 text-sm text-text-secondary">{empty}</p>}
-      {cards.map(c => (
-        <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} edgeTokens={c.edgeTokens}
-          open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
+      {groups.map((g, i) => (
+        <div key={g.force ?? `other-${i}`} className="flex flex-col gap-2">
+          {groups.length > 1 && (
+            <h3 className="m-0 flex flex-wrap items-center gap-2 px-1 pt-1 font-label font-bold text-[13px] tracking-[1px] uppercase">
+              {g.force ?? 'Other units'}
+              {g.allied && <StatusTag tone="keyword">Allied</StatusTag>}
+            </h3>
+          )}
+          {g.units.map(c => (
+            <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} edgeTokens={c.edgeTokens}
+              open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
+          ))}
+        </div>
       ))}
     </section>
   )
@@ -99,6 +115,7 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   })
   const opposing: Card[] = (sortie.opposingForce ?? []).map(u => ({
     unit: { ...u, pilotId: null, totalSpEarned: 0 }, record: unitBattle(battle, u.id), pilotName: null, skill: u.skill,
+    ...(u.force ? { force: u.force } : {}), ...(u.allied ? { allied: true as const } : {}),
   }))
   const playerSummary = sideSummary(player)
   const opposingSummary = sideSummary(opposing)

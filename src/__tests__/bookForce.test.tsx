@@ -88,6 +88,57 @@ describe('loading a Scouring Sands Opposing Force in step 6', () => {
   })
 })
 
+describe('loading a Snowblind sortie with two forces', () => {
+  function pickSnowblind() {
+    fireEvent.change(screen.getByLabelText('Campaign book'), { target: { value: 'snowblind' } })
+  }
+
+  it('remembers the campaign’s book and picks the sortie again from its number', async () => {
+    const id = startSortie('18')
+    render(<BookForce sortie={sortie(id)} />)
+    pickSnowblind()
+
+    expect(store().campaign.campaignBook).toBe('snowblind')
+    expect(screen.getByLabelText('Snowblind sortie')).toHaveValue('18')
+    expect(screen.getByText('PIRATE OCCUPATION FORCE')).toBeInTheDocument()
+    expect(screen.getByText('JOINER CAVALRY STAR')).toBeInTheDocument()
+    expect(screen.getByText(/Command deck: Pirate, starting with card A/)).toBeInTheDocument()
+    expect(screen.getByText(/Command deck: MechWarrior, Rasalhague Dominion, starting with card A/)).toBeInTheDocument()
+  })
+
+  it('tags each unit with its force, each force keeping its own Commander', async () => {
+    const id = startSortie('18')
+    render(<BookForce sortie={sortie(id)} />)
+    pickSnowblind()
+    fireEvent.click(await loadButton('Load these 11 units'))
+
+    const force = sortie(id).opposingForce!
+    expect(force.filter(u => u.force === 'Pirate Occupation Force')).toHaveLength(6)
+    expect(force.filter(u => u.force === 'Joiner Cavalry Star')).toHaveLength(5)
+    expect(force.filter(u => u.commander).map(u => u.force)).toEqual(['Pirate Occupation Force', 'Joiner Cavalry Star'])
+    expect(force.some(u => u.allied)).toBe(false)
+  })
+
+  it('marks sortie 04’s convoy allied', async () => {
+    const id = startSortie('4')
+    render(<BookForce sortie={sortie(id)} />)
+    pickSnowblind()
+    expect(screen.getByText('Allied')).toBeInTheDocument()
+    fireEvent.click(await loadButton('Load these 9 units'))
+
+    expect(sortie(id).opposingForce!.filter(u => u.allied).map(u => u.force)).toEqual(Array(3).fill('Joiner Convoy'))
+  })
+
+  it('leaves a one-force sortie’s units untagged', async () => {
+    const id = startSortie('2')
+    render(<BookForce sortie={sortie(id)} />)
+    pickSnowblind()
+    fireEvent.click(await loadButton('Load these 6 units'))
+
+    expect(sortie(id).opposingForce!.every(u => u.force === undefined)).toBe(true)
+  })
+})
+
 describe('adding the Scouring Sands units to the Opposing Force Roster', () => {
   it('adds each unit and Skill once, then nothing more', async () => {
     const list: OpposingListUnit[] = []
@@ -103,5 +154,10 @@ describe('adding the Scouring Sands units to the Opposing Force Roster', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Add the Scouring Sands units' }))
     expect(await screen.findByText('Every Scouring Sands unit is already on the list.')).toBeInTheDocument()
     expect(list).toHaveLength(pool.length)
+  })
+
+  it('offers each campaign book', () => {
+    render(<BookPoolButton units={[]} onAdd={() => {}} />)
+    expect(screen.getByRole('button', { name: '+ Add the Snowblind units' })).toBeInTheDocument()
   })
 })

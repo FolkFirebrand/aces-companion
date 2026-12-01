@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
-import { DEFAULT_OPPOSING_SKILL, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
+import { DEFAULT_OPPOSING_SKILL, groupByForce, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
 import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
@@ -104,6 +104,8 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
   const { campaign, addOpposingCopies } = useCampaignStore()
   const force = sortie.opposingForce ?? []
   const list = campaign.opposingForceList ?? []
+  // Units from a sortie's second book force (or its allies) sit under their own force's name.
+  const groups = groupByForce(force)
   const fileRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   // The campaign book and the Opposing Force list come first; the unit search waits for "+ Add enemy units".
@@ -172,9 +174,21 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
           <span className="field-label text-text-secondary">Enemy units · {force.length}</span>
           <span className="font-display font-bold text-xl text-active">{opposingForcePv(force)} <span className="text-xs text-text-secondary">PV</span></span>
         </div>
-        {force.length === 0
-          ? <p className="m-0 py-2 text-sm text-text-secondary">No enemy units yet.</p>
-          : force.map(u => <EnemyRow key={u.id} sortieId={sortie.id} unit={u} />)}
+        {force.length === 0 && <p className="m-0 py-2 text-sm text-text-secondary">No enemy units yet.</p>}
+        {groups.map((g, i) => (
+          <div key={g.force ?? `other-${i}`} className="flex flex-col">
+            {groups.length > 1 && (
+              <div className="flex flex-wrap justify-between items-baseline gap-2 pt-3 pb-1 border-b border-line">
+                <span className="flex flex-wrap items-center gap-2 font-label font-bold text-[13px] tracking-[1px] uppercase">
+                  {g.force ?? 'Other units'}
+                  {g.allied && <StatusTag tone="keyword">Allied</StatusTag>}
+                </span>
+                <span className="text-[13px] text-text-secondary">{g.units.length} · {opposingForcePv(g.units)} PV</span>
+              </div>
+            )}
+            {g.units.map(u => <EnemyRow key={u.id} sortieId={sortie.id} unit={u} />)}
+          </div>
+        ))}
         {force.length > 0 && <p className="m-0 pt-1.5 text-[13px] text-text-secondary">Tap a unit to rename it or set its Skill, e.g. to match the counter on your table.</p>}
       </section>
 
