@@ -20,6 +20,8 @@ export interface Campaign {
   opposingForceList?: OpposingListUnit[]
   /** A PV to build the Opposing Force list up to (optional). */
   opposingPvTarget?: number
+  /** The campaign book whose sorties step 6 offers (a CAMPAIGN_BOOKS id); Scouring Sands when unset. */
+  campaignBook?: string
   createdAt: string
   updatedAt: string
 }
@@ -167,6 +169,10 @@ export interface OpposingUnit extends Omit<Unit, 'pilotId' | 'totalSpEarned' | '
   commander?: true
   /** The book holds this unit in reserve at the start. */
   reserve?: true
+  /** The book force this unit belongs to, when the sortie fields more than one (e.g. "Joiner Cavalry Star"). */
+  force?: string
+  /** The book's force fights on the player's side, though the Aces deck runs it. */
+  allied?: true
 }
 
 /** A unit on the campaign's Opposing Force list; an uploaded file may give it a Skill (default 4). */

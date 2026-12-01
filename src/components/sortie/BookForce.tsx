@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useCampaignStore } from '@/store/campaign'
-import { bookForcePv, bookForceTemplates, bookForceUnits, bookSortieFor, hasKeyword } from '@/lib/book-forces'
-import type { BookDeployment, BookUnit } from '@/lib/book-forces'
-import { SCOURING_SANDS } from '@/lib/campaign-books/scouring-sands'
+import { bookForceGroups, bookForceName, bookForcePv, bookForceTemplates, bookSortieFor, hasKeyword } from '@/lib/book-forces'
+import type { BookDeployment, BookForceGroup, BookSortie, BookUnit, CampaignBook } from '@/lib/book-forces'
+import { CAMPAIGN_BOOKS, campaignBookFor } from '@/lib/campaign-books'
 import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
 import { unitListName } from '@/lib/unit-list/convert'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
@@ -12,8 +12,6 @@ import type { Sortie } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Select } from '@/components/sortie/fields'
-
-const BOOK = SCOURING_SANDS
 
 const DEPLOY_TAGS: Partial<Record<BookDeployment, string>> = { enters: 'Enters later', reserve: 'Reserve', special: 'Special rule' }
 
@@ -31,16 +29,57 @@ function BookUnitRow({ unit, entry }: { unit: BookUnit; entry: UnitListEntry | u
   )
 }
 
-/** Sortie Setup step 6: the Opposing Force a Scouring Sands sortie lists, loaded in one tap. */
+/** The sortie as the picker lists it: every force's name and printed PV. */
+function sortieLabel(book: CampaignBook, sortie: BookSortie): string {
+  const groups = bookForceGroups(sortie, false)
+  const names = groups.map(g => bookForceName(book, g) + (g.allied ? ' (allied)' : '')).join(' + ')
+  return `${pad(sortie.number)} · ${names} (${groups.map(g => g.bookPv).join(' + ')} PV)`
+}
+
+/** One force: its command deck, units and PV. A sortie with two forces shows each under its own name. */
+function BookGroup({ book, group, entries, byId, labelled }: {
+  book: CampaignBook; group: BookForceGroup; entries: UnitListEntry[] | null; byId: Map<string, UnitListEntry>; labelled: boolean
+}) {
+  const pv = entries ? bookForcePv(group.units, entries) : null
+  const name = bookForceName(book, group)
+  return (
+    <div className={labelled ? `flex flex-col gap-1.5 pl-2.5 border-l-4 ${group.allied ? 'border-active' : 'border-result'}` : 'flex flex-col gap-1.5'}>
+      {labelled && (
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-label font-bold text-[15px] tracking-[1px]">{name.toUpperCase()}</span>
+          <StatusTag tone={group.allied ? 'keyword' : 'neutral'}>{group.allied ? 'Allied' : 'Opposing'}</StatusTag>
+        </span>
+      )}
+      <p className="m-0 text-sm">
+        {labelled ? '' : `${name}. `}Command deck: {group.commandDeck}, starting with card {group.startingCard}.
+        {group.allied ? ' It fights on your side; the Aces deck runs it.' : ''}
+        {group.forcedWithdrawal ? ' Its units start in Forced Withdrawal.' : ''}
+      </p>
+      <ul className="m-0 p-0 list-none flex flex-col">
+        {group.units.map((u, i) => <BookUnitRow key={i} unit={u} entry={byId.get(u.unitId)} />)}
+      </ul>
+      <div className="flex justify-between items-baseline">
+        <span className="field-label text-text-secondary">{group.units.length} units · PV at these Skills</span>
+        <span className="font-display font-bold text-xl text-result">{pv ?? '…'} <span className="text-xs text-text-secondary">PV</span></span>
+      </div>
+      {pv !== null && pv !== group.bookPv && (
+        <p className="m-0 text-[13px] text-text-secondary">The book prints {group.bookPv} PV for this force.</p>
+      )}
+    </div>
+  )
+}
+
+/** Sortie Setup step 6: the Opposing Force a campaign book sortie lists, loaded in one tap. */
 export function BookForce({ sortie }: { sortie: Sortie }) {
-  const { campaign, addOpposingCopies } = useCampaignStore()
+  const { campaign, addOpposingCopies, updateCampaignMeta } = useCampaignStore()
+  const book = campaignBookFor(campaign.campaignBook)
   const force = sortie.opposingForce ?? []
   const [entries, setEntries] = useState<UnitListEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [number, setNumber] = useState(() => bookSortieFor(BOOK, sortie.sortieNumber)?.number ?? 0)
-  const book = BOOK.sorties.find(s => s.number === number)
+  const [number, setNumber] = useState(() => bookSortieFor(book, sortie.sortieNumber)?.number ?? 0)
+  const picked = book.sorties.find(s => s.number === number)
   const keywords = useMemo(() => campaign.sorties.flatMap(s => s.keywordsGained), [campaign.sorties])
-  const [keyword, setKeyword] = useState(() => !!book?.keyword && hasKeyword(keywords, book.keyword.name))
+  const [keyword, setKeyword] = useState(() => !!picked?.keyword && hasKeyword(keywords, picked.keyword.name))
   const [note, setNote] = useState<string | null>(null)
 
   useEffect(() => {
@@ -52,51 +91,66 @@ export function BookForce({ sortie }: { sortie: Sortie }) {
     return () => { live = false }
   }, [])
 
-  function pick(value: string) {
-    const next = BOOK.sorties.find(s => s.number === Number(value))
+  function show(next: BookSortie | undefined) {
     setNumber(next?.number ?? 0)
     setKeyword(!!next?.keyword && hasKeyword(keywords, next.keyword.name))
     setNote(null)
   }
 
-  const units = book ? bookForceUnits(book, keyword) : []
+  function pickBook(id: string) {
+    updateCampaignMeta({ campaignBook: id })
+    show(bookSortieFor(campaignBookFor(id), sortie.sortieNumber))
+  }
+
+  const groups = picked ? bookForceGroups(picked, keyword) : []
+  // With two forces, each unit loads tagged with its force's name so step 6 and Play Mode can tell them apart.
+  const labelled = groups.length > 1
+  const count = groups.reduce((n, g) => n + g.units.length, 0)
   const byId = new Map((entries ?? []).map(e => [e.id, e]))
 
   function load() {
-    if (!book || !entries) return
-    const { templates, missing } = bookForceTemplates(units, entries)
+    if (!picked || !entries) return
+    const results = groups.map(g => bookForceTemplates(g.units, entries, labelled ? { force: bookForceName(book, g), ...(g.allied ? { allied: true as const } : {}) } : undefined))
+    const templates = results.flatMap(r => r.templates)
+    const missing = results.flatMap(r => r.missing)
     templates.forEach(t => addOpposingCopies(sortie.id, t, 1))
-    setNote(`${templates.length} unit${templates.length === 1 ? '' : 's'} added from sortie ${pad(book.number)}.${missing.length ? ` Not on the unit list: ${missing.join(', ')}.` : ''}`)
+    setNote(`${templates.length} unit${templates.length === 1 ? '' : 's'} added from sortie ${pad(picked.number)}.${missing.length ? ` Not on the unit list: ${missing.join(', ')}.` : ''}`)
   }
 
   return (
     <section className="flex flex-col gap-2.5 p-3.5 bg-surface border border-line">
       <span className="font-label font-bold text-sm tracking-[1px] text-active">FROM THE CAMPAIGN BOOK</span>
       <label className="flex flex-col gap-1">
-        <span className="field-label text-text-secondary">{BOOK.name} sortie</span>
-        <Select id="book-sortie" value={String(number)} onChange={pick}>
+        <span className="field-label text-text-secondary">Campaign book</span>
+        <Select id="book-name" value={book.id} onChange={pickBook}>
+          {CAMPAIGN_BOOKS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </Select>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="field-label text-text-secondary">{book.name} sortie</span>
+        <Select id="book-sortie" value={String(number)} onChange={value => show(book.sorties.find(s => s.number === Number(value)))}>
           <option value="0">Choose a sortie</option>
-          {BOOK.sorties.map(s => <option key={s.number} value={s.number}>{pad(s.number)} · {s.force} ({s.bookPv} PV)</option>)}
+          {book.sorties.map(s => <option key={s.number} value={s.number}>{sortieLabel(book, s)}</option>)}
         </Select>
       </label>
 
-      {book && (
+      {picked && (
         <>
-          <p className="m-0 text-sm">
-            {BOOK.faction} {book.force}. Command deck: {book.commandDeck}, starting with card {book.startingCard}.
-          </p>
+          {labelled && (
+            <p className="m-0 text-sm">This sortie fields {groups.length} forces, each with its own command deck. Each unit loads tagged with its force.</p>
+          )}
 
-          {book.keyword && (
+          {picked.keyword && (
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input type="checkbox" checked={keyword} onChange={e => setKeyword(e.target.checked)} className="sr-only peer" />
               <span aria-hidden="true" className={'peer-focus-visible:outline-2 peer-focus-visible:outline-active ' + (keyword
                 ? 'w-6 h-6 shrink-0 flex items-center justify-center bg-active text-on-active font-label font-bold text-sm'
                 : 'w-6 h-6 shrink-0 border-2 border-line')}>{keyword ? '✓' : ''}</span>
               <span className="flex flex-col">
-                <span className="text-sm">You have the keyword <StatusTag tone="keyword">{book.keyword.name}</StatusTag></span>
+                <span className="text-sm">You have the keyword <StatusTag tone="keyword">{picked.keyword.name}</StatusTag></span>
                 <span className="text-[13px] text-text-secondary">
-                  {book.keyword.addsUnitsIf === 'have' ? 'With it' : 'Without it'}, {book.keyword.units.length === 1 ? '1 more unit joins' : `${book.keyword.units.length} more units join`}
-                  {book.keyword.takesCommand ? ' and takes command' : ''}.
+                  {picked.keyword.addsUnitsIf === 'have' ? 'With it' : 'Without it'}, {picked.keyword.units.length === 1 ? '1 more unit joins' : `${picked.keyword.units.length} more units join`}
+                  {picked.keyword.takesCommand ? ' and takes command' : ''}.
                 </span>
               </span>
             </label>
@@ -104,20 +158,9 @@ export function BookForce({ sortie }: { sortie: Sortie }) {
 
           {error ? <p role="alert" className="m-0 text-sm text-danger">{error}</p> : (
             <>
-              <ul className="m-0 p-0 list-none flex flex-col">
-                {units.map((u, i) => <BookUnitRow key={i} unit={u} entry={byId.get(u.unitId)} />)}
-              </ul>
-              <div className="flex justify-between items-baseline">
-                <span className="field-label text-text-secondary">{units.length} units · PV at these Skills</span>
-                <span className="font-display font-bold text-xl text-result">
-                  {entries ? bookForcePv(units, entries) : '…'} <span className="text-xs text-text-secondary">PV</span>
-                </span>
-              </div>
-              {entries && bookForcePv(units, entries) !== book.bookPv && (
-                <p className="m-0 text-[13px] text-text-secondary">The book prints {book.bookPv} PV for this force.</p>
-              )}
+              {groups.map((g, i) => <BookGroup key={i} book={book} group={g} entries={entries} byId={byId} labelled={labelled} />)}
               <DossierButton variant="primary" className="h-touch text-base" onClick={load} disabled={!entries}>
-                {force.length ? `Add these ${units.length} units` : `Load these ${units.length} units`}
+                {force.length ? `Add these ${count} units` : `Load these ${count} units`}
               </DossierButton>
               {force.length > 0 && !note && <p className="m-0 text-[13px] text-text-secondary">They join the {force.length} enemy unit{force.length === 1 ? '' : 's'} already below.</p>}
             </>
