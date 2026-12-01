@@ -290,7 +290,7 @@ export interface RepairEntry {
 export type PurchaseEntry =
   | { id: string; kind: 'buy'; unit: Unit; spCost: number }
   | { id: string; kind: 'sell'; unitId: string; unitName: string; pvAtSkill4: number; spCost: number }
-  | { id: string; kind: 'omni'; unitId: string; fromName: string; toName: string; fromPv: number; toPv: number; spCost: number; /** Stats of a configuration picked from the unit list (v2). */ toUnit?: Partial<Unit> }
+  | { id: string; kind: 'omni'; unitId: string; fromName: string; toName: string; fromPv: number; toPv: number; spCost: number; /** Stats of a configuration picked from the unit list (v2). */ toUnit?: Partial<Unit>; /** The unit as it was before; the roster changes when the OMNI is reconfigured (ADR 0011). Older saves have none and change on completion. */ fromUnit?: Unit }
 
 export const REPAIR_MULTIPLIERS: Record<RepairTier, number> = {
   destroyed: 100,

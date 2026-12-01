@@ -73,6 +73,23 @@ describe('fielding units', () => {
     expect(selectFieldedPv(sortie(sortieId))).toBe(26)
   })
 
+  it('fields an OMNI in its new configuration, whether it is fielded before or after reconfiguring, and goes back on undo', () => {
+    field('stalker')
+    act(() => store().reconfigureOmni(sortieId, 'stalker', 'Stalker B', 26))
+    field('talon')
+    act(() => store().reconfigureOmni(sortieId, 'talon', 'Talon C', 50))
+
+    expect(sortie(sortieId).fieldedUnits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ unitId: 'stalker', nameAndVariant: 'Stalker B', pvAtSkill4: 26 }),
+      expect.objectContaining({ unitId: 'talon', nameAndVariant: 'Talon C', pvAtSkill4: 50 }),
+    ]))
+
+    const undo = sortie(sortieId).purchases.find(p => p.kind === 'omni' && p.unitId === 'stalker')!
+    act(() => store().removePurchase(sortieId, undo.id))
+
+    expect(sortie(sortieId).fieldedUnits.find(f => f.unitId === 'stalker')).toMatchObject({ nameAndVariant: 'Unit stalker', pvAtSkill4: 40 })
+  })
+
   it('removes a unit when it is unticked', () => {
     field('stalker')
     field('stalker', false)

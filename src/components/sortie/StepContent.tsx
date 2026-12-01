@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useCampaignStore } from '@/store/campaign'
-import { selectCampaignKeywords, selectCanPilot, selectFieldedPv, selectRearmingUnits, selectPvLimit, selectTotalExpenses, selectTotalIncome, selectSortieEarnings, selectDifficulty } from '@/store/selectors'
+import { selectCampaignKeywords, selectCanPilot, selectFieldedPv, selectRearmingUnits, selectReconfiguration, selectPvLimit, selectTotalExpenses, selectTotalIncome, selectSortieEarnings, selectDifficulty } from '@/store/selectors'
 import { omniReconfigurationCost } from '@/lib/rules'
 import { useUnitList } from '@/lib/unit-list/load'
 import { OpposingForceStep } from './OpposingForceStep'
@@ -65,7 +65,7 @@ function PlayerForce({ sortie }: Props) {
   const rearming = selectRearmingUnits(sortie)
   const pilotName = (id: string | null) => campaign.namedPilots.find(p => p.id === id)?.callsign ?? ''
   // A unit reconfigured this sortie goes by its new configuration everywhere on this step.
-  const unitName = (unitId: string, name: string) => reconfigurationOf(sortie, unitId)?.toName ?? name
+  const unitName = (unitId: string, name: string) => selectReconfiguration(sortie, unitId)?.toName ?? name
 
   // A pilot left out can climb into a unit of their type: a fielded one swaps out its crew, an unfielded one joins the sortie.
   // Once units are fielded, only those are offered.
@@ -86,7 +86,7 @@ function PlayerForce({ sortie }: Props) {
   function mountOptionLabel(unitId: string): string {
     const unit = campaign.units.find(u => u.id === unitId)!
     const fielded = sortie.fieldedUnits.find(f => f.unitId === unitId)
-    if (!fielded) return `${unitName(unitId, unit.nameAndVariant)} · not fielded, adds ${reconfigurationOf(sortie, unitId)?.toPv ?? unit.pvAtSkill4} PV`
+    if (!fielded) return `${unitName(unitId, unit.nameAndVariant)} · not fielded, adds ${selectReconfiguration(sortie, unitId)?.toPv ?? unit.pvAtSkill4} PV`
     return `${unitName(unitId, unit.nameAndVariant)} · ${fielded.pilotId ? `replaces ${pilotName(fielded.pilotId)}` : 'replaces generic crew'}`
   }
 
@@ -125,7 +125,7 @@ function PlayerForce({ sortie }: Props) {
         {campaign.units.length === 0 && <p className="m-0 text-sm text-text-secondary">Your roster has no units yet.</p>}
         {campaign.units.map(unit => {
           const fielded = sortie.fieldedUnits.find(f => f.unitId === unit.id)
-          const reconfigured = reconfigurationOf(sortie, unit.id)
+          const reconfigured = selectReconfiguration(sortie, unit.id)
           const pv = reconfigured?.toPv ?? unit.pvAtSkill4
           const wouldOver = !fielded && sortie.listedPv > 0 && fieldedPv + pv > limit
           const fits = !fielded && sortie.listedPv > 0 && !wouldOver
@@ -224,12 +224,6 @@ function PlayerForce({ sortie }: Props) {
 
 const isOmni = (unit: Unit) => !!unit.abilities?.some(a => a.trim().toUpperCase() === 'OMNI')
 
-/** The OMNI reconfiguration this sortie made to a unit, if any; the latest one wins. */
-function reconfigurationOf(sortie: Sortie, unitId: string) {
-  const found = [...sortie.purchases].reverse().find(p => p.kind === 'omni' && p.unitId === unitId)
-  return found?.kind === 'omni' ? found : undefined
-}
-
 /** Setup step 5: reconfigure an OMNI from its own row, so the PV Limit counts its new PV straight away. */
 function OmniReconfigure({ sortie, unit }: Props & { unit: Unit }) {
   const { reconfigureOmni, removePurchase } = useSortie()
@@ -237,7 +231,7 @@ function OmniReconfigure({ sortie, unit }: Props & { unit: Unit }) {
   const [toName, setToName] = useState('')
   const [toPv, setToPv] = useState(0)
   const [toEntryId, setToEntryId] = useState('')
-  const done = reconfigurationOf(sortie, unit.id)
+  const done = selectReconfiguration(sortie, unit.id)
   // A unit linked to the unit list offers its real configurations (#39).
   const unitList = useUnitList(open && !!unit.unitListId)
   const entry = unitList?.find(e => e.id === unit.unitListId)
@@ -252,7 +246,7 @@ function OmniReconfigure({ sortie, unit }: Props & { unit: Unit }) {
     return (
       <div className="flex items-center gap-2 pl-[34px] text-[13px] text-text-secondary">
         <span className="flex-1">
-          Was {unit.nameAndVariant} ({done.fromPv} PV) · costs {done.spCost} SP
+          Was {done.fromName} ({done.fromPv} PV) · costs {done.spCost} SP
         </span>
         <button type="button" onClick={() => removePurchase(sortie.id, done.id)}
           aria-label={`Undo reconfiguring ${unit.nameAndVariant}`}

@@ -15,6 +15,11 @@ function signed(value: number): string {
   return value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0'
 }
 
+// A Failed Sortie changes nothing but the OMNIs reconfigured in its setup (ADR 0011).
+function failedNote(purchases: number): string {
+  return purchases !== 0 ? `OMNI reconfigured · ${minus(purchases)}` : 'No effect on the Warchest'
+}
+
 function minus(value: number): string {
   return value > 0 ? `−${value}` : '0'
 }
@@ -73,7 +78,7 @@ export function SortieTable() {
                 : row.counts ? { label: 'VICTORY', tone: 'computed' } : { label: 'FAILED · REPLAYED', tone: 'danger' }}
               detail={row.status === 'draft' ? 'In progress · counts once completed'
                 : row.counts ? `${signed(row.earnings)} earned · ${minus(row.namedPilotSp)} pilots · ${minus(row.purchases)} bought`
-                : 'No effect on the Warchest'}
+                : failedNote(row.purchases)}
               balance={row.warchest}
               keywords={row.sortie.keywordsGained}
               inactive={row.status === 'completed' && !row.counts}
@@ -123,7 +128,7 @@ export function SortieTable() {
                     </>
                   ) : (
                     <td colSpan={3} className="px-3 py-2">
-                      {sortie.status === 'draft' ? 'In progress · counts once completed' : 'No effect on the Warchest'}
+                      {sortie.status === 'draft' ? 'In progress · counts once completed' : failedNote(purchases)}
                     </td>
                   )}
                   <td className={`px-3 py-2 font-display font-bold text-lg ${counts ? 'text-active' : ''}`}>{balance}</td>

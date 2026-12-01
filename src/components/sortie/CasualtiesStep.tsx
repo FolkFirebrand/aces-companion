@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
 import { battleDamageState, hasPending, trulyDestroyedCause, unitBattle } from '@/lib/battle'
 import {
-  selectCrewCasualtyCount, selectCrewOutcome, selectNewPilotCount, selectPersonnelCost, selectRepairCost, selectTrulyDestroyed, selectUnitRepairCost,
+  selectCrewCasualtyCount, selectCrewOutcome, selectNewPilotCount, selectPersonnelCost, selectRepairCost, selectSortieUnit, selectTrulyDestroyed, selectUnitRepairCost,
 } from '@/store/selectors'
 import { repairSize, roll2d6, salvageTarget } from '@/lib/rules'
 import type { CrewMode, DamageState, FieldedUnit, Sortie, TrulyDestroyedCause } from '@/lib/types'
@@ -123,8 +123,9 @@ export function CasualtiesStep({ sortie }: { sortie: Sortie }) {
   const fromBattle = sortie.fieldedUnits.filter(f => sortie.battle?.units[f.unitId])
   const pendingInPlay = Object.values(sortie.battle?.units ?? {}).filter(r => hasPending(r)).length
   const battleResult = (f: FieldedUnit) => {
-    const unit = campaign.units.find(u => u.id === f.unitId)
-    if (!unit || !sortie.battle?.units[f.unitId]) return null
+    const rosterUnit = campaign.units.find(u => u.id === f.unitId)
+    if (!rosterUnit || !sortie.battle?.units[f.unitId]) return null
+    const unit = selectSortieUnit(sortie, rosterUnit)
     const marks = unitBattle(sortie.battle, f.unitId).committed
     return { damage: battleDamageState(marks, unit), cause: trulyDestroyedCause(marks, unit) }
   }

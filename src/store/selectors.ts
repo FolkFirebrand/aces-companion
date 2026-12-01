@@ -1,4 +1,4 @@
-import type { NamedPilot, Sortie, Campaign, Unit, FieldedUnit, CrewOutcome, PilotShare, StatTrack, SetupDraft } from '@/lib/types'
+import type { NamedPilot, Sortie, Campaign, Unit, FieldedUnit, CrewOutcome, PilotShare, PurchaseEntry, StatTrack, SetupDraft } from '@/lib/types'
 import { UNIT_TYPES } from '@/lib/types'
 import { REPAIR_MULTIPLIERS } from '@/lib/types'
 import {
@@ -79,7 +79,7 @@ export interface CampaignLogRow {
 }
 
 // The paper Campaign Log, row by row: Warchest = previous + Earnings − Named Pilots' SP − Purchases.
-// A Failed Sortie is listed but changes nothing (ADR 0001).
+// A Failed Sortie is listed but changes nothing (ADR 0001), apart from OMNIs reconfigured in its setup (ADR 0011).
 export function selectCampaignLog(campaign: Campaign): CampaignLogRow[] {
   let warchest = campaign.startingWarchest
   return campaign.sorties.map((sortie, index) => {
@@ -88,7 +88,8 @@ export function selectCampaignLog(campaign: Campaign): CampaignLogRow[] {
     const namedPilotSp = counts
       ? computePilotShares(campaign, sortie, warchest, earnings).reduce((sum, p) => sum + p.share, 0) + sortie.legacyNamedPilotSp
       : 0
-    const purchases = counts ? sortie.purchases.reduce((sum, p) => sum + p.spCost, 0) : 0
+    const purchases = counts ? sortie.purchases.reduce((sum, p) => sum + p.spCost, 0)
+      : sortie.status === 'completed' ? selectKeptReconfigurationCost(sortie) : 0
     warchest += earnings - namedPilotSp - purchases
     return { sortie, playOrder: index + 1, status: sortie.status, counts, earnings, namedPilotSp, purchases, warchest }
   })
@@ -184,12 +185,36 @@ export function selectNextSortieNote(campaign: Campaign): string | null {
   return latest?.nextSortieNote.trim() || null
 }
 
+/** A Failed Sortie changes nothing, except OMNIs reconfigured in its setup: they stay and are paid for (ADR 0011). */
+export function selectKeptReconfigurationCost(sortie: Sortie): number {
+  return sortie.purchases.reduce((sum, p) => sum + (p.kind === 'omni' && p.fromUnit ? p.spCost : 0), 0)
+}
+
+export type OmniReconfiguration = Extract<PurchaseEntry, { kind: 'omni' }>
+
+/** The OMNI reconfiguration a sortie made to a unit, if any; the latest one wins. */
+export function selectReconfiguration(sortie: Sortie, unitId: string): OmniReconfiguration | undefined {
+  const found = [...sortie.purchases].reverse().find(p => p.kind === 'omni' && p.unitId === unitId)
+  return found?.kind === 'omni' ? found : undefined
+}
+
+/** A unit in its new configuration; its pilot, photo and history stay its own. */
+export function reconfiguredUnit(unit: Unit, omni: OmniReconfiguration): Unit {
+  return { ...unit, ...omni.toUnit, nameAndVariant: omni.toName, pvAtSkill4: omni.toPv }
+}
+
+/**
+ * A unit as a sortie fields it. An OMNI reconfigured in setup step 5 is already changed on the roster (ADR 0011);
+ * reconfigurations from older saves are only applied on completion, so the sortie overlays them.
+ */
+export function selectSortieUnit(sortie: Sortie, unit: Unit): Unit {
+  const omni = selectReconfiguration(sortie, unit.id)
+  return omni ? reconfiguredUnit(unit, omni) : unit
+}
+
 // An OMNI reconfigured in this sortie's setup is fielded at its new PV.
 export function selectFieldedPv(sortie: Sortie): number {
-  return sortie.fieldedUnits.reduce((sum, f) => {
-    const omni = [...sortie.purchases].reverse().find(p => p.kind === 'omni' && p.unitId === f.unitId)
-    return sum + (omni && omni.kind === 'omni' ? omni.toPv : f.pvAtSkill4)
-  }, 0)
+  return sortie.fieldedUnits.reduce((sum, f) => sum + (selectReconfiguration(sortie, f.unitId)?.toPv ?? f.pvAtSkill4), 0)
 }
 
 export function selectParticipatingPilotIds(sortie: Sortie): string[] {

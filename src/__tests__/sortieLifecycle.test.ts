@@ -235,7 +235,8 @@ describe('reopening a sortie', () => {
 
     act(() => store().reopenSortie(id))
 
-    expect(store().campaign.units).toEqual(before)
+    // The OMNI was reconfigured in setup, not on completion, so it stays (ADR 0011).
+    expect(store().campaign.units).toEqual(before.map(u => (u.id === 'u3' ? { ...u, nameAndVariant: 'Variant B', pvAtSkill4: 44 } : u)))
     expect(sortie(id).status).toBe('draft')
   })
 

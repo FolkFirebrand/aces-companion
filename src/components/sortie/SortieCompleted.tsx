@@ -29,13 +29,17 @@ export function SortieCompleted({ sortie, saveError = null }: { sortie: Sortie; 
   const reopenBlocker = selectReopenBlocker(campaign, sortie.id)
   const isLatest = reopenBlocker === null
   const failed = sortie.outcome === 'failed'
+  // OMNIs reconfigured in setup stay even when the sortie fails (ADR 0011).
+  const kept = sortie.purchases.filter(p => p.kind === 'omni' && p.fromUnit)
   const { fileName } = exportCampaignFile()
 
   return (
     <>
       <FileHeader label={`File ${sortie.sortieNumber} · Sortie log`} position={failed ? 'Failed' : 'Completed'}
         title={sortie.name || `Sortie ${sortie.sortieNumber}`}
-        summary={failed ? 'Recorded as a Failed Sortie. Nothing changed; replay it.' : 'These results are applied to your force.'} />
+        summary={failed
+          ? kept.length > 0 ? 'Recorded as a Failed Sortie. Only the OMNI reconfiguration stays; replay it.' : 'Recorded as a Failed Sortie. Nothing changed; replay it.'
+          : 'These results are applied to your force.'} />
       <PageBody>
         {saveError && <p role="alert" className="m-0 p-3 text-sm text-danger border-2 border-danger">{saveError}</p>}
         {isLatest && (
@@ -49,6 +53,18 @@ export function SortieCompleted({ sortie, saveError = null }: { sortie: Sortie; 
               <span className="text-xs text-text-muted break-all">{fileName}</span>
             </div>
           </div>
+        )}
+
+        {failed && row && kept.length > 0 && (
+          <Section title="Kept from setup">
+            {kept.map(p => p.kind === 'omni' && (
+              <Line key={p.id} label={<>{p.fromName} reconfigured to {p.toName}</>} value={`−${p.spCost}`} tone="text-active" />
+            ))}
+            <div className="flex justify-between items-baseline py-2 border-b-2 border-line">
+              <span className="font-label font-bold tracking-[1px]">WARCHEST</span>
+              <span className="font-display font-bold text-[22px] text-active tabular-nums">{before} → {row.warchest}</span>
+            </div>
+          </Section>
         )}
 
         {!failed && row && (
