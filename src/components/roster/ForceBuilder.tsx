@@ -21,7 +21,8 @@ import { cn } from '@/lib/utils'
  * it) and the force so far. Used by setup and, until the first sortie, from the Roster.
  */
 export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, over, overNote, unlimited = false, limit = FORCE_PV_LIMIT, opposing = false }: {
-  units: Unit[]
+  /** An Opposing Force's units may carry a Skill, shown on their rows. */
+  units: (Unit & { skill?: number })[]
   /** Uploaded units keep any Skill their file gives. */
   onAdd: (unit: Unit & { skill?: number }) => void
   onRemove: (unitId: string) => void
@@ -81,7 +82,7 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
             <span className="flex-1 min-w-0">
               {u.nameAndVariant}{' '}
               <span className="font-label font-semibold text-[11px] tracking-[1px] text-text-secondary uppercase">
-                · {u.unitType} · Size {u.size}{u.ene ? ' · ENE' : ''}{isCarried(u.id) ? ' · Carried over' : ''}
+                · {u.unitType} · Size {u.size}{opposing && u.skill !== undefined ? ` · Skill ${u.skill}` : ''}{u.ene ? ' · ENE' : ''}{isCarried(u.id) ? ' · Carried over' : ''}
               </span>
             </span>
             <span className="font-display font-bold text-base text-active w-8 text-right">{u.pvAtSkill4}</span>
