@@ -47,3 +47,21 @@ export function checkListUnits(
     .filter(u => listUnitIds.includes(u.id) && !existing.some(e => e.listUnitId === u.id))
     .reduce((force, u) => addCopies(force, { ...opposingTemplate(u, u.skill), listUnitId: u.id }, 1, newId), existing)
 }
+
+export interface ForceGroup<T> {
+  /** The book force's name; blank for units added any other way. */
+  force?: string
+  allied?: true
+  units: T[]
+}
+
+/** Units grouped by their book force, in order of first appearance; one group when the sortie fields a single force. */
+export function groupByForce<T extends Pick<OpposingUnit, 'force' | 'allied'>>(units: T[]): ForceGroup<T>[] {
+  const groups: ForceGroup<T>[] = []
+  for (const u of units) {
+    const group = groups.find(g => g.force === u.force)
+    if (group) group.units.push(u)
+    else groups.push({ ...(u.force ? { force: u.force } : {}), ...(u.allied ? { allied: true as const } : {}), units: [u] })
+  }
+  return groups
+}
