@@ -27,8 +27,10 @@ const LONG_TOM = 'CVMobileLongTomArtillery_LTMOB95'
 const ELEMENTAL = 'BAElementalIIIBattleArmor_APGaussSqd5'
 const PIRATE = 'CIPirate_LadyDeathsPacificationSquads'
 const MEDIUM_EMPLACEMENT = 'Medium Emplacement (2x AC/5)'
-const MEDIUM_MISSILE_EMPLACEMENT = 'Medium Missile Emplacement (2x SRM-6)'
-const HEAVY_MISSILE_EMPLACEMENT = 'Heavy Missile Emplacement (LRM-20)'
+// The book's Medium Missile Emplacement (2x SRM-6) and Heavy Missile Emplacement (LRM-20) have no cards yet, so these
+// stand in for them (see MISSILE_BATTERIES). With them 07 sums to 333 PV (the book prints 335) and 10 to 321 PV (the book prints 285).
+const MEDIUM_MISSILE_EMPLACEMENT = 'Heavy Missile Battery (SRM-6 x4)'
+const HEAVY_MISSILE_EMPLACEMENT = 'Light Missile Battery (LRM-5 x4)'
 
 const MECHWARRIOR = 'MechWarrior, Rasalhague Dominion'
 const STAR_CAPTAIN = 'Star Captain, Rasalhague Dominion'

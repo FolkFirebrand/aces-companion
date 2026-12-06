@@ -118,14 +118,15 @@ describe('Snowblind Opposing Forces', () => {
     }
   })
 
-  it('finds every unit but the two missile emplacements, whose cards aren’t entered yet', () => {
+  it('finds every unit, with the missile batteries standing in for the missile emplacements', () => {
     const units = SNOWBLIND.sorties.flatMap(s => bookForceGroups(s, false).flatMap(g => g.units))
-    expect(new Set(bookForceTemplates(units, ENTRIES).missing)).toEqual(new Set([
-      'Medium Missile Emplacement (2x SRM-6)', 'Heavy Missile Emplacement (LRM-20)',
+    expect(bookForceTemplates(units, ENTRIES).missing).toEqual([])
+    expect(snowblind(10).units.map(u => u.unitId)).toEqual(expect.arrayContaining([
+      'Heavy Missile Battery (SRM-6 x4)', 'Light Missile Battery (LRM-5 x4)',
     ]))
   })
 
-  // 07, 09, 10, 12, 13, 14 and 17 print totals that don't add up (07 and 10 also wait on the missile emplacements).
+  // 07, 09, 10, 12, 13, 14 and 17 print totals that don't add up (07 and 10 also use the missile batteries as stand-ins).
   it.each([1, 2, 3, 4, 5, 6, 8, 11, 15, 16, 18, 19, 20])('sortie %i adds up to the book’s PV, force by force', n => {
     for (const g of groups(n)) expect(bookForcePv(g.units, ENTRIES)).toBe(g.bookPv)
   })
