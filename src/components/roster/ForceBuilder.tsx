@@ -5,6 +5,7 @@ import { CopyPlus, Info } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import { FORCE_PV_LIMIT } from '@/lib/rules'
 import { selectTotalRosterPV } from '@/store/selectors'
+import { opposingForcePv, opposingUnitPv } from '@/lib/opposing-force'
 import { unitFromEntry } from '@/lib/unit-list/convert'
 import { checkChassisRule } from '@/lib/unit-list/chassis'
 import type { ChassisCheck } from '@/lib/unit-list/chassis'
@@ -39,7 +40,7 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
   opposing?: boolean
 }) {
   const [note, setNote] = useState<UploadNote | null>(null)
-  const pv = selectTotalRosterPV(units)
+  const pv = opposing ? opposingForcePv(units) : selectTotalRosterPV(units)
   const unspent = limit === null ? 0 : Math.max(0, limit - pv)
 
   return (
@@ -85,7 +86,7 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
                 · {u.unitType} · Size {u.size}{opposing && u.skill !== undefined ? ` · Skill ${u.skill}` : ''}{u.ene ? ' · ENE' : ''}{isCarried(u.id) ? ' · Carried over' : ''}
               </span>
             </span>
-            <span className="font-display font-bold text-base text-active w-8 text-right">{u.pvAtSkill4}</span>
+            <span className="font-display font-bold text-base text-active w-8 text-right">{opposing ? opposingUnitPv(u) : u.pvAtSkill4}</span>
             {/* A fresh copy: same stats, no pilot or history. Handy for e.g. several infantry platoons. */}
             <button type="button" aria-label={`Duplicate ${u.nameAndVariant}`} title="Duplicate"
               onClick={() => onAdd({ ...u, id: uuidv4(), pilotId: null, totalSpEarned: 0, photoUrl: undefined })}

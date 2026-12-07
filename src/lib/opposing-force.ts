@@ -1,5 +1,6 @@
 // A sortie's Opposing Force (v2, #40): enemy units with their stats, numbered when there are copies.
 import type { OpposingListUnit, OpposingUnit, Unit } from './types'
+import { pvAtSkill } from './wolfnet/rules'
 
 export const DEFAULT_OPPOSING_SKILL = 4
 
@@ -31,8 +32,14 @@ export function addCopies(existing: OpposingUnit[], template: OpposingTemplate, 
   return [...next, ...added]
 }
 
-export function opposingForcePv(units: OpposingUnit[]): number {
-  return units.reduce((sum, u) => sum + u.pvAtSkill4, 0)
+/** An enemy unit's PV at its Skill (Skill 4 when it has none), as the books count it. */
+export function opposingUnitPv(unit: Pick<OpposingListUnit, 'pvAtSkill4' | 'skill'>): number {
+  return pvAtSkill(unit.pvAtSkill4, unit.skill ?? DEFAULT_OPPOSING_SKILL)
+}
+
+/** The enemy units' PV, each at its Skill. */
+export function opposingForcePv(units: Pick<OpposingListUnit, 'pvAtSkill4' | 'skill'>[]): number {
+  return units.reduce((sum, u) => sum + opposingUnitPv(u), 0)
 }
 
 /**

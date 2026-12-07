@@ -2,13 +2,13 @@
 
 import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
-import { selectTotalRosterPV } from '@/store/selectors'
+import { opposingForcePv } from '@/lib/opposing-force'
 
 /** The Roster's pointer to the Opposing Force Roster, with the list's size. */
 export function OpposingForceSummary() {
   const list = useCampaignStore(s => s.campaign.opposingForceList) ?? []
   const target = useCampaignStore(s => s.campaign.opposingPvTarget)
-  const pv = selectTotalRosterPV(list)
+  const pv = opposingForcePv(list)
 
   return (
     <section className="flex flex-col gap-3">
