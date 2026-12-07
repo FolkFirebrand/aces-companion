@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
-import { DEFAULT_OPPOSING_SKILL, groupByForce, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
+import { DEFAULT_OPPOSING_SKILL, groupByForce, opposingForcePv, opposingTemplate, opposingUnitPv } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
 import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
@@ -23,7 +23,7 @@ const SKILLS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 function statLine(u: Omit<OpposingUnit, 'baseName'>) {
   const damage = u.damageText?.join('/') ?? (u.damage ? `${u.damage.short}/${u.damage.medium}/${u.damage.long}` : null)
-  return [TYPE_LABELS[u.unitType], `Size ${u.size}`, u.armor !== undefined ? `A${u.armor} S${u.structure ?? 0}` : null, damage, `${u.pvAtSkill4} PV`, `Skill ${u.skill}`]
+  return [TYPE_LABELS[u.unitType], `Size ${u.size}`, u.armor !== undefined ? `A${u.armor} S${u.structure ?? 0}` : null, damage, `${opposingUnitPv(u)} PV`, `Skill ${u.skill}`]
     .filter(Boolean).join(' · ')
 }
 

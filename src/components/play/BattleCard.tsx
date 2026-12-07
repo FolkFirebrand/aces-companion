@@ -170,12 +170,14 @@ export interface BattleCardToggle {
   onToggle: () => void
 }
 
-export function BattleCard({ actions, unit, record, pilotName, skill, open, onToggle, readOnly, edgeTokens, tags = [], toggles = [] }: {
+export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, onToggle, readOnly, edgeTokens, tags = [], toggles = [] }: {
   actions: BattleCardActions
   unit: Unit
   record: UnitBattle
   pilotName: string | null
   skill: number
+  /** The PV the open card shows; PV at Skill 4 when not given. */
+  pv?: number
   open: boolean
   onToggle: () => void
   readOnly: boolean
@@ -248,7 +250,7 @@ export function BattleCard({ actions, unit, record, pilotName, skill, open, onTo
         </span>
       </span>
       {open ? (
-        <span className={cn('font-display font-bold text-[22px]', headerBar ? 'text-on-active' : 'text-active')}>{unit.pvAtSkill4}</span>
+        <span className={cn('font-display font-bold text-[22px]', headerBar ? 'text-on-active' : 'text-active')}>{pv ?? unit.pvAtSkill4}</span>
       ) : !committedDestroyed && (
         <>
           {/* Its own row under the name on a narrow card; beside the tracks on a wide one. */}

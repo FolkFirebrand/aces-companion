@@ -5,7 +5,7 @@ import type { BookSortie } from '@/lib/book-forces'
 import { SCOURING_SANDS } from '@/lib/campaign-books/scouring-sands'
 import { SNOWBLIND } from '@/lib/campaign-books/snowblind'
 import { CAMPAIGN_BOOKS, campaignBookFor } from '@/lib/campaign-books'
-import { groupByForce } from '@/lib/opposing-force'
+import { groupByForce, opposingForcePv } from '@/lib/opposing-force'
 import { HAND_ENTERED_UNITS } from '@/lib/unit-list/emplacements'
 import { UNIT_LIST } from '@/lib/unit-list/manifest'
 import type { UnitListFile } from '@/lib/unit-list/convert'
@@ -104,6 +104,18 @@ describe('the book’s unit pool', () => {
     expect(keys).toContain('BMThunderboltIIC@3')
     expect(keys).toContain('Heavy Emplacement (AC/20)@4')
     expect(pool.every(u => !u.commander && !u.deploy)).toBe(true)
+  })
+})
+
+describe('a loaded book force', () => {
+  it('counts the same PV as the book preview', () => {
+    for (const book of [SCOURING_SANDS, SNOWBLIND]) {
+      for (const s of book.sorties) {
+        for (const g of bookForceGroups(s, false)) {
+          expect(opposingForcePv(bookForceTemplates(g.units, ENTRIES).templates)).toBe(bookForcePv(g.units, ENTRIES))
+        }
+      }
+    }
   })
 })
 

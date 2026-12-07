@@ -7,7 +7,7 @@ import { useCampaignStore } from '@/store/campaign'
 import { selectEffectivePilot, selectPilotEdgeTokens, selectPilotSkill, selectSortieUnit } from '@/store/selectors'
 import { sideSummary, sortieBattle, unitBattle } from '@/lib/battle'
 import type { SideSummary } from '@/lib/battle'
-import { groupByForce, opposingForcePv } from '@/lib/opposing-force'
+import { groupByForce, opposingForcePv, opposingUnitPv } from '@/lib/opposing-force'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { usePlayView } from '@/lib/usePlayView'
 import type { Sortie, Unit, UnitBattle } from '@/lib/types'
@@ -29,6 +29,8 @@ interface Card {
   /** The book force an Opposing Force card belongs to, when the sortie fields more than one. */
   force?: string
   allied?: true
+  /** An Opposing Force card's PV at its Skill; Player Force cards show PV at Skill 4. */
+  pv?: number
 }
 
 type Side = 'player' | 'opposing'
@@ -80,7 +82,7 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
             </h3>
           )}
           {g.units.map(c => (
-            <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} edgeTokens={c.edgeTokens}
+            <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} pv={c.pv} edgeTokens={c.edgeTokens}
               open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
           ))}
         </div>
@@ -114,7 +116,7 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
     }]
   })
   const opposing: Card[] = (sortie.opposingForce ?? []).map(u => ({
-    unit: { ...u, pilotId: null, totalSpEarned: 0 }, record: unitBattle(battle, u.id), pilotName: null, skill: u.skill,
+    unit: { ...u, pilotId: null, totalSpEarned: 0 }, record: unitBattle(battle, u.id), pilotName: null, skill: u.skill, pv: opposingUnitPv(u),
     ...(u.force ? { force: u.force } : {}), ...(u.allied ? { allied: true as const } : {}),
   }))
   const playerSummary = sideSummary(player)

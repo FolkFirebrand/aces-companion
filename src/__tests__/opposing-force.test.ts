@@ -40,6 +40,12 @@ describe('numbering copies', () => {
     expect(opposingForcePv(force)).toBe(39 + 23 + 23 + 39)
   })
 
+  it('counts each enemy unit’s PV at its Skill, and Skill 4 when it has none', () => {
+    const force = [...addCopies([], opposingTemplate(HUNCHBACK, 3), 1, newId), ...addCopies([], opposingTemplate(JENNER, 5), 1, newId)]
+    expect(opposingForcePv(force)).toBe(47 + 21)
+    expect(opposingForcePv([HUNCHBACK])).toBe(39)
+  })
+
   it('give enemy units Skill 4 unless set', () => {
     expect(opposingTemplate(HUNCHBACK).skill).toBe(4)
     expect(opposingTemplate(HUNCHBACK, 3).skill).toBe(3)

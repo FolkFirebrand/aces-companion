@@ -17,6 +17,7 @@ import { TrackSteppers } from '@/components/pilots/PilotTracks'
 import { ChassisCheckButton, ForceBuilder, ForceRules, NO_LIMITS_CHECK } from '@/components/roster/ForceBuilder'
 import { Field, NumberInput, Section, Select, TextInput } from '@/components/sortie/fields'
 import { OpposingListBuilder } from '@/components/roster/OpposingListBuilder'
+import { opposingForcePv } from '@/lib/opposing-force'
 import { cn } from '@/lib/utils'
 
 const TITLES = ['Name and Difficulty', 'Build the Force', 'Named Pilots', 'Opposing Force', 'Review'] as const
@@ -234,7 +235,7 @@ function ReviewStep({ draft }: { draft: SetupDraft }) {
     { label: 'Named Pilots', value: draft.pilots.map(p => p.callsign).join(', '), step: 3 },
     {
       label: 'Opposing Force',
-      value: draft.opposingForce?.length ? `${draft.opposingForce.length} units · ${selectTotalRosterPV(draft.opposingForce)} PV` : 'None (optional)',
+      value: draft.opposingForce?.length ? `${draft.opposingForce.length} units · ${opposingForcePv(draft.opposingForce)} PV` : 'None (optional)',
       step: 4,
     },
   ]

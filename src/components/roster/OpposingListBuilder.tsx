@@ -1,6 +1,6 @@
 'use client'
 
-import { selectTotalRosterPV } from '@/store/selectors'
+import { opposingForcePv } from '@/lib/opposing-force'
 import type { OpposingListUnit } from '@/lib/types'
 import { Field, OptionalNumberInput } from '@/components/sortie/fields'
 import { BookPoolButton } from './BookPoolButton'
@@ -24,7 +24,7 @@ export function OpposingListBuilder({ units, target, onTarget, onAdd, onRemove }
       </Field>
       <BookPoolButton units={units} onAdd={onAdd} />
       <ForceBuilder units={units} onAdd={onAdd} onRemove={onRemove} opposing
-        limit={target ?? null} over={target !== undefined && selectTotalRosterPV(units) > target} />
+        limit={target ?? null} over={target !== undefined && opposingForcePv(units) > target} />
       <p className="m-0 text-[13px] text-text-secondary">
         Each sortie&apos;s Opposing Force step lists these units to check off, and you can still add others there. Enemy units never join your Roster.
       </p>
