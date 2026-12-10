@@ -6,13 +6,15 @@ import { StatusTag } from '@/components/dossier/StatusTag'
 import { cn } from '@/lib/utils'
 
 export type DeploymentPick = Pick<WnDeployment, 'unitIds' | 'artilleryIds'>
+/** The units and artillery to pick from: a saved force, or the force list sent in a match. */
+type ForceList = Pick<WnForce, 'units' | 'artillery'>
 
 function toggled(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter(x => x !== id) : [...list, id]
 }
 
 /** The running totals and any rules a deployment breaks. */
-export function DeploymentTotals({ force, pick }: { force: WnForce; pick: DeploymentPick }) {
+export function DeploymentTotals({ force, pick }: { force: ForceList; pick: DeploymentPick }) {
   const units = force.units.filter(u => pick.unitIds.includes(u.id))
   const pv = forcePv(units, force.artillery.filter(a => pick.artilleryIds.includes(a.id)))
   const { problems } = checkDeployment(force, pick)
@@ -28,12 +30,13 @@ export function DeploymentTotals({ force, pick }: { force: WnForce; pick: Deploy
           {problems.map(p => <li key={p}>{p}</li>)}
         </ul>
       )}
+      {problems.length > 0 && <p className="m-0 text-xs text-text-muted">Warnings only: you can still play with it, but it isn&apos;t tournament legal.</p>}
     </div>
   )
 }
 
 /** Tick the units and artillery cards to deploy for a scenario, with the totals kept as you go. */
-export function DeploymentPicker({ force, pick, onChange }: { force: WnForce; pick: DeploymentPick; onChange: (pick: DeploymentPick) => void }) {
+export function DeploymentPicker({ force, pick, onChange }: { force: ForceList; pick: DeploymentPick; onChange: (pick: DeploymentPick) => void }) {
   const row = 'min-h-touch flex items-center gap-3 px-2 py-1.5 border-b border-line cursor-pointer'
   return (
     <div className="flex flex-col gap-2">

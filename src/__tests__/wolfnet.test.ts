@@ -126,14 +126,14 @@ function emptyMarks() {
 describe('Importing a force file', () => {
   const entries = new Map([entry(), entry({ id: 'Jenner JR7-D', chassis: 'Jenner', model: 'JR7-D' })].map(e => [e.id, e]))
 
-  it('takes units on the unit list at their Skill, kept within 2–6, and leaves out the rest', () => {
+  it('takes units on the unit list at their Skill, kept within 0–8, and leaves out the rest', () => {
     const result = importedUnits([
       { nameAndVariant: 'Atlas AS7-D', unitListId: 'Atlas AS7-D', skill: 3 },
-      { nameAndVariant: 'Jenner JR7-D', unitListId: 'Jenner JR7-D', skill: 1 },
+      { nameAndVariant: 'Jenner JR7-D', unitListId: 'Jenner JR7-D', skill: 9 },
       { nameAndVariant: 'Homebrew Mech', skill: 4 },
       { nameAndVariant: 'Atlas AS7-D' },
     ], entries)
-    expect(result.units.map(u => [u.entry.id, u.skill])).toEqual([['Atlas AS7-D', 3], ['Jenner JR7-D', 2]])
+    expect(result.units.map(u => [u.entry.id, u.skill])).toEqual([['Atlas AS7-D', 3], ['Jenner JR7-D', 8]])
     expect(result.skipped).toEqual(['Homebrew Mech', 'Atlas AS7-D'])
   })
 
@@ -143,6 +143,19 @@ describe('Importing a force file', () => {
     const f = useWolfnetStore.getState().forces.find(x => x.id === forceId)!
     expect(f.units).toHaveLength(1)
     expect(f.units[0]).toMatchObject({ unitListId: 'Atlas AS7-D', skill: 3, basePv: 30 })
+  })
+
+  it('lets a Skill go outside 2–6, flagged as a warning rather than blocked', () => {
+    const store = useWolfnetStore.getState()
+    const forceId = store.createForce('Veterans')
+    store.addUnits(forceId, [{ entry: entry(), skill: 2 }])
+    const unitId = useWolfnetStore.getState().forces.find(x => x.id === forceId)!.units[0].id
+    store.setUnitSkill(forceId, unitId, 1)
+    const f = useWolfnetStore.getState().forces.find(x => x.id === forceId)!
+    expect(f.units[0].skill).toBe(1)
+    expect(checkForce(f).problems).toContainEqual(expect.stringContaining('Skills run from 2 to 6'))
+    store.setUnitSkill(forceId, unitId, -3)
+    expect(useWolfnetStore.getState().forces.find(x => x.id === forceId)!.units[0].skill).toBe(0)
   })
 })
 
@@ -163,9 +176,9 @@ describe('Scenarios', () => {
     }
   })
 
-  it('gives every scenario its setup, victory conditions and a map that fits the table', () => {
+  it('gives every scenario its victory conditions and a map that fits the table', () => {
     for (const s of SCENARIOS) {
-      expect(s.setup.length && s.win.length && s.components.length && s.rules.length).toBeTruthy()
+      expect(s.win.length && s.components.length && s.rules.length).toBeTruthy()
       for (const f of s.map) {
         expect(f.y).toBeGreaterThanOrEqual(0)
         expect(f.y).toBeLessThanOrEqual(TABLE.depth)
@@ -187,10 +200,9 @@ describe('Scenarios', () => {
 describe('Setup phase', () => {
   const setup = (over: Partial<WnSetup> = {}): WnSetup => ({ ...BLANK_SETUP, ...over })
 
-  it('gives the guest the colour the host did not take', () => {
-    expect(matchColors({ role: 'host', hostColor: 'red' })).toEqual({ me: 'red', opponent: 'blue' })
-    expect(matchColors({ role: 'guest', hostColor: 'red' })).toEqual({ me: 'blue', opponent: 'red' })
-    expect(matchColors({ role: 'guest' })).toEqual({ me: 'red', opponent: 'blue' })
+  it('makes the host Red and the guest Blue', () => {
+    expect(matchColors({ role: 'host' })).toEqual({ me: 'red', opponent: 'blue' })
+    expect(matchColors({ role: 'guest' })).toEqual({ me: 'blue', opponent: 'red' })
   })
 
   it('compares terrain rolls for the same attempt and rerolls ties', () => {
@@ -215,11 +227,11 @@ describe('Setup phase', () => {
     expect([0, 1, 2, 10].map(n => nextToPlace(order, n))).toEqual(['opponent', 'me', 'opponent', null])
   })
 
-  it('records rolls, choices and terrain on this side, and takes the host colour from the host', () => {
+  it('records rolls, choices and terrain on this side, and the guest is Blue', () => {
     const store = useWolfnetStore.getState()
     const forceId = store.createForce('Setup')
-    store.startMatch({ code: 'SETUPX', role: 'guest', forceId, unitIds: [], artilleryIds: [], scenario: null })
-    useWolfnetStore.getState().receive({ kind: 'side', from: 'host', role: 'host', scenario: 1, hostColor: 'red', side: { playerId: 'host', playerName: 'H', forceName: '', faction: null, era: null, units: [], artillery: [], battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: setup({ roll: { value: 3, attempt: 1 } }), updatedAt: 1 } })
+    store.startMatch({ code: 'SETUPX', role: 'guest', forceId, scenario: null })
+    useWolfnetStore.getState().receive({ kind: 'side', from: 'host', role: 'host', scenario: 1, side: { playerId: 'host', playerName: 'H', forceName: '', faction: null, era: null, units: [], artillery: [], battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: setup({ roll: { value: 3, attempt: 1 } }), updatedAt: 1 } })
     expect(matchColors(useWolfnetStore.getState().match!).me).toBe('blue')
     useWolfnetStore.getState().rollTerrain(9)
     useWolfnetStore.getState().chooseTerrainOption('round-one')
@@ -230,6 +242,116 @@ describe('Setup phase', () => {
     useWolfnetStore.getState().rollTerrain(2)
     expect(sideSetup(useWolfnetStore.getState().match!.me).roll?.value).toBe(9)
     useWolfnetStore.getState().leaveMatch()
+  })
+})
+
+describe('Force lists and the secret deployment', () => {
+  function opponentSide(setup: Partial<WnSetup>): WnSide {
+    return {
+      playerId: 'host', playerName: 'H', forceName: '', faction: null, era: null, units: [], artillery: [],
+      battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: { ...BLANK_SETUP, ...setup }, updatedAt: 1,
+    }
+  }
+
+  beforeEach(() => {
+    const store = useWolfnetStore.getState()
+    const forceId = store.createForce('Secret')
+    store.addUnits(forceId, [{ entry: entry(), skill: 4 }, { entry: entry({ id: 'Locust LCT-1V', chassis: 'Locust', pv: 12 }), skill: 3 }])
+    store.startMatch({ code: 'SECRET', role: 'guest', forceId, scenario: 1 })
+  })
+  afterEach(() => useWolfnetStore.getState().leaveMatch())
+
+  it('sends the whole force list from the start, but not the pick', () => {
+    const { match, setDeployment } = useWolfnetStore.getState()
+    const list = match!.me.forceList!
+    expect(list.units.map(u => u.pv)).toEqual([30, 14])
+    setDeployment({ unitIds: [list.units[0].id], artilleryIds: [] })
+    const sent = publicSide(useWolfnetStore.getState().match!.me)
+    expect(sent.forceList?.units).toHaveLength(2)
+    expect(sent.units).toEqual([])
+    expect(useWolfnetStore.getState().match!.me.units.map(u => u.name)).toEqual([list.units[0].name])
+  })
+
+  it('needs a pick to lock in, and a lock to finish deploying; a locked pick stays put', () => {
+    const s = () => useWolfnetStore.getState()
+    s().setLocked(true)
+    s().setSetupDone(true)
+    expect(sideSetup(s().match!.me)).toMatchObject({ locked: false, done: false })
+    const [first, second] = s().match!.me.forceList!.units
+    s().setDeployment({ unitIds: [first.id], artilleryIds: [] })
+    s().setLocked(true)
+    s().setDeployment({ unitIds: [second.id], artilleryIds: [] })
+    expect(s().match!.me.units.map(u => u.id)).toEqual([first.id])
+    s().setSetupDone(true)
+    s().setLocked(false)
+    expect(sideSetup(s().match!.me)).toMatchObject({ locked: true, done: true, revealed: false })
+  })
+
+  it('reveals both deployments once both players are done, and keeps them revealed', () => {
+    const s = () => useWolfnetStore.getState()
+    s().setDeployment({ unitIds: [s().match!.me.forceList!.units[0].id], artilleryIds: [] })
+    s().setLocked(true)
+    s().receive({ kind: 'side', from: 'host', role: 'host', scenario: 1, side: opponentSide({ locked: true }) })
+    s().setSetupDone(true)
+    expect(publicSide(s().match!.me).units).toEqual([])
+    s().receive({ kind: 'side', from: 'host', role: 'host', scenario: 1, side: { ...opponentSide({ locked: true, done: true }), updatedAt: 2 } })
+    expect(sideSetup(s().match!.me).revealed).toBe(true)
+    expect(publicSide(s().match!.me).units).toHaveLength(1)
+    s().setSetupDone(false)
+    s().setLocked(false)
+    expect(sideSetup(s().match!.me).locked).toBe(true)
+    expect(publicSide(s().match!.me).units).toHaveLength(1)
+  })
+})
+
+describe('One-off games', () => {
+  const hostSide = (oneOffList = false): WnSide => ({
+    playerId: 'host', playerName: 'H', forceName: '', faction: null, era: null, units: [], artillery: [],
+    battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: BLANK_SETUP, updatedAt: oneOffList ? 2 : 1,
+  })
+  let forceId = ''
+  beforeEach(() => {
+    const store = useWolfnetStore.getState()
+    forceId = store.createForce('Raid')
+    store.addUnits(forceId, [{ entry: entry(), skill: 4 }, { entry: entry({ id: 'Locust LCT-1V', chassis: 'Locust', pv: 12 }), skill: 3 }])
+  })
+  afterEach(() => useWolfnetStore.getState().leaveMatch())
+
+  it("deploys the host's whole list, locked in, from the start", () => {
+    useWolfnetStore.getState().startMatch({ code: 'ONEOFF', role: 'host', forceId, scenario: 5, oneOff: true })
+    const { match } = useWolfnetStore.getState()
+    expect(match!.oneOff).toBe(true)
+    expect(match!.me.units.map(u => u.pv)).toEqual([30, 14])
+    expect(sideSetup(match!.me).locked).toBe(true)
+    useWolfnetStore.getState().setDeployment({ unitIds: [], artilleryIds: [] })
+    expect(useWolfnetStore.getState().match!.me.units).toHaveLength(2)
+  })
+
+  it("takes the host's one-off choice on the guest, replacing any pick not yet done", () => {
+    const s = () => useWolfnetStore.getState()
+    s().startMatch({ code: 'ONEOFF', role: 'guest', forceId, scenario: null, oneOff: true })
+    expect(s().match!.oneOff).toBe(false)
+    s().setDeployment({ unitIds: [s().match!.me.forceList!.units[0].id], artilleryIds: [] })
+    s().setLocked(true)
+    s().receive({ kind: 'side', from: 'host', role: 'host', scenario: 5, oneOff: true, side: hostSide(true) })
+    expect(s().match!.oneOff).toBe(true)
+    expect(s().match!.me.units).toHaveLength(2)
+    expect(sideSetup(s().match!.me).locked).toBe(true)
+  })
+
+  it('still lets an over-limit list play: the checks are warnings', () => {
+    const store = useWolfnetStore.getState()
+    store.addUnits(forceId, [{ entry: entry({ id: 'Big', chassis: 'Big', pv: 240 }), skill: 4 }])
+    store.startMatch({ code: 'ONEOFF', role: 'host', forceId, scenario: 5, oneOff: true })
+    const me = useWolfnetStore.getState().match!.me
+    expect(checkDeployment(me.forceList!, { unitIds: me.units.map(u => u.id), artilleryIds: [] }).problems).toContainEqual(expect.stringContaining('over the 250 PV'))
+    useWolfnetStore.getState().setSetupDone(true)
+    expect(sideSetup(useWolfnetStore.getState().match!.me).done).toBe(true)
+  })
+
+  it('stays a tournament match when the host leaves it unticked', () => {
+    useWolfnetStore.getState().startMatch({ code: 'TOURNY', role: 'host', forceId, scenario: 5 })
+    expect(useWolfnetStore.getState().match).toMatchObject({ oneOff: false, me: { units: [] } })
   })
 })
 
@@ -250,7 +372,7 @@ describe('Match sync', () => {
   beforeEach(() => {
     const store = useWolfnetStore.getState()
     const forceId = store.createForce('Mine')
-    store.startMatch({ code: 'ABCDEF', role: 'guest', forceId, unitIds: [], artilleryIds: [], scenario: 3 })
+    store.startMatch({ code: 'ABCDEF', role: 'guest', forceId, scenario: 3 })
   })
 
   it("takes the host's side and scenario, ignoring a third device and older news", () => {
@@ -267,7 +389,8 @@ describe('Match sync', () => {
     receive({ kind: 'side', from: playerId, role: 'host', scenario: 1, side: side(playerId, 99) })
     expect(useWolfnetStore.getState().match?.opponent).toBeNull()
     markBattle('x', { armor: 2 })
-    const sent = publicSide(useWolfnetStore.getState().match!.me)
+    const me = useWolfnetStore.getState().match!.me
+    const sent = publicSide({ ...me, setup: { ...sideSetup(me), revealed: true } })
     expect(sent.battle.units.x).toEqual({ committed: expect.objectContaining({ armor: 0 }), notes: '', destroyedRound: undefined })
   })
 })

@@ -6,8 +6,8 @@ import { v4 as uuidv4 } from 'uuid'
 import type { BattleMarks, Unit } from '@/lib/types'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { commitUnit, sortieBattle, unitBattle, withPending } from '@/lib/battle'
-import { SKILL_RANGE, cardUnit, matchUnits, unitFromListEntry } from '@/lib/wolfnet/rules'
-import type { ArtilleryKind, MatchRole, SideColor, TerrainOption, WnDeployment, WnForce, WnMatch, WnSetup, WnSide } from '@/lib/wolfnet/types'
+import { SKILL_BOUNDS, cardUnit, matchUnits, unitFromListEntry } from '@/lib/wolfnet/rules'
+import type { ArtilleryKind, MatchRole, TerrainOption, WnDeployment, WnForce, WnMatch, WnSetup, WnSide } from '@/lib/wolfnet/types'
 import { BLANK_SETUP, nextRollAttempt, sideSetup, terrainRoll } from '@/lib/wolfnet/setup'
 import type { MatchMessage } from '@/lib/wolfnet/sync'
 
@@ -24,11 +24,9 @@ export interface StartMatch {
   code: string
   role: MatchRole
   forceId: string
-  unitIds: string[]
-  artilleryIds: string[]
   scenario: number | null
-  /** The host's home edge; ignored for a guest, who takes the other. */
-  hostColor?: SideColor
+  /** A one-off game with a single 250 PV list each; ignored for a guest, who takes the host's. */
+  oneOff?: boolean
 }
 
 interface WolfnetState {
@@ -56,8 +54,10 @@ interface WolfnetState {
   startMatch: (start: StartMatch) => boolean
   leaveMatch: () => void
   setScenario: (scenario: number | null) => void
-  /** The host picks which home edge they take; the guest gets the other. */
-  setHostColor: (color: SideColor) => void
+  /** This player's 250 PV pick from their force list; ignored once locked in. */
+  setDeployment: (pick: Pick<WnDeployment, 'unitIds' | 'artilleryIds'>) => void
+  /** Locks the pick in (it needs at least one unit), or unlocks it until deployment is done or revealed. */
+  setLocked: (locked: boolean) => void
   setTemplatesPlaced: (placed: boolean) => void
   /** This player's 2D6 for Terrain Phase initiative; after a tie it counts as the reroll. */
   rollTerrain: (value: number) => void
@@ -66,6 +66,7 @@ interface WolfnetState {
   /** Ticks or unticks a terrain piece as placed by this player. */
   toggleTerrain: (pieceId: string) => void
   setTemplatesChecked: (checked: boolean) => void
+  /** Deployment done (it needs a locked pick), or back to setup. Both players done reveals the deployments. */
   setSetupDone: (done: boolean) => void
   setVp: (vp: number) => void
   toggleCommandUnit: (unitId: string) => void
@@ -93,6 +94,26 @@ function withSetup(match: WnMatch | null, change: (setup: WnSetup) => Partial<Wn
     const setup = sideSetup(me)
     return { setup: { ...setup, ...change(setup) } }
   })
+}
+
+/** In a one-off game the whole list is the deployment, locked in from the start. */
+function withWholeList(match: WnMatch): WnMatch {
+  const list = match.me.forceList
+  const setup = sideSetup(match.me)
+  if (!match.oneOff || !list || setup.done || setup.revealed) return match
+  if (setup.locked && match.me.units.length === list.units.length && match.me.artillery.length === list.artillery.length) return match
+  return {
+    ...match,
+    me: { ...match.me, units: list.units, artillery: list.artillery, setup: { ...setup, locked: true }, updatedAt: Date.now() },
+  }
+}
+
+/** Marks the deployments revealed once both players are done; they stay revealed after that. */
+function withReveal(match: WnMatch | null): { match: WnMatch | null } {
+  if (!match) return { match }
+  const mine = sideSetup(match.me)
+  if (mine.revealed || !mine.done || !match.opponent || !sideSetup(match.opponent).done) return { match }
+  return withSetup(match, () => ({ revealed: true }))
 }
 
 function cardFor(me: WnSide, unitId: string): Pick<Unit, 'unitType'> & Partial<Unit> {
@@ -132,7 +153,7 @@ export const useWolfnetStore = create<WolfnetState>()(
         })),
 
       setUnitSkill: (forceId, unitId, skill) => {
-        const clamped = Math.min(SKILL_RANGE.max, Math.max(SKILL_RANGE.min, Math.round(skill)))
+        const clamped = Math.min(SKILL_BOUNDS.max, Math.max(SKILL_BOUNDS.min, Math.round(skill)))
         set(s => ({ forces: withForce(s.forces, forceId, f => ({ units: f.units.map(u => (u.id === unitId ? { ...u, skill: clamped } : u)) })) }))
       },
 
@@ -170,17 +191,17 @@ export const useWolfnetStore = create<WolfnetState>()(
       deleteDeployment: (forceId, deploymentId) =>
         set(s => ({ forces: withForce(s.forces, forceId, f => ({ deployments: f.deployments.filter(d => d.id !== deploymentId) })) })),
 
-      startMatch: ({ code, role, forceId, unitIds, artilleryIds, scenario, hostColor = 'blue' }) => {
+      startMatch: ({ code, role, forceId, scenario, oneOff = false }) => {
         const { forces, playerId, playerName } = get()
         const force = forces.find(f => f.id === forceId)
         if (!force) return false
         const me: WnSide = {
           playerId, playerName, forceName: force.name, faction: force.faction, era: force.era,
-          units: matchUnits(force, unitIds),
-          artillery: force.artillery.filter(a => artilleryIds.includes(a.id)),
+          units: [], artillery: [],
+          forceList: { units: matchUnits(force, force.units.map(u => u.id)), artillery: force.artillery },
           battle: { round: 1, units: {} }, vp: 0, commandUnitIds: [], setup: BLANK_SETUP, updatedAt: Date.now(),
         }
-        set({ match: { code, role, scenario: role === 'host' ? scenario : null, hostColor: role === 'host' ? hostColor : undefined, me, opponent: null, startedAt: now() } })
+        set({ match: withWholeList({ code, role, scenario: role === 'host' ? scenario : null, oneOff: role === 'host' ? oneOff : false, me, deployments: force.deployments, opponent: null, startedAt: now() }) })
         return true
       },
 
@@ -188,7 +209,21 @@ export const useWolfnetStore = create<WolfnetState>()(
 
       setScenario: scenario => set(s => (s.match?.role === 'host' ? { match: { ...s.match, scenario, me: { ...s.match.me, updatedAt: Date.now() } } } : s)),
 
-      setHostColor: hostColor => set(s => (s.match?.role === 'host' ? { match: { ...s.match, hostColor, me: { ...s.match.me, updatedAt: Date.now() } } } : s)),
+      setDeployment: ({ unitIds, artilleryIds }) => set(s => {
+        const list = s.match?.me.forceList
+        if (!s.match || !list || sideSetup(s.match.me).locked) return s
+        return withMe(s.match, () => ({
+          units: list.units.filter(u => unitIds.includes(u.id)),
+          artillery: list.artillery.filter(a => artilleryIds.includes(a.id)),
+          commandUnitIds: [],
+        }))
+      }),
+
+      setLocked: locked => set(s => withSetup(s.match, setup => {
+        if (locked && !s.match?.me.units.length) return {}
+        if (!locked && (setup.done || setup.revealed)) return {}
+        return { locked }
+      })),
 
       setTemplatesPlaced: templatesPlaced => set(s => withSetup(s.match, () => ({ templatesPlaced }))),
 
@@ -214,7 +249,7 @@ export const useWolfnetStore = create<WolfnetState>()(
 
       setTemplatesChecked: templatesChecked => set(s => withSetup(s.match, () => ({ templatesChecked }))),
 
-      setSetupDone: done => set(s => withSetup(s.match, () => ({ done }))),
+      setSetupDone: done => set(s => withReveal(withSetup(s.match, setup => (done && !setup.locked ? {} : { done })).match)),
 
       setVp: vp => set(s => withMe(s.match, () => ({ vp: Math.max(0, Math.round(vp)) }))),
 
@@ -260,8 +295,8 @@ export const useWolfnetStore = create<WolfnetState>()(
         if (match.opponent && match.opponent.updatedAt > message.side.updatedAt) return s
         const fromHost = match.role === 'guest' && message.role === 'host'
         const scenario = fromHost ? message.scenario : match.scenario
-        const hostColor = fromHost ? message.hostColor : match.hostColor
-        return { match: { ...match, scenario, hostColor, opponent: message.side } }
+        const oneOff = fromHost ? !!message.oneOff : match.oneOff
+        return withReveal(withWholeList({ ...match, scenario, oneOff, opponent: message.side }))
       }),
     }),
     {

@@ -12,6 +12,8 @@ export const MAX_FORCE_UNITS = 16
 export const MAX_DEPLOYED_UNITS = 10
 export const MIN_UNIT_PV = 7
 export const SKILL_RANGE = { min: 2, max: 6 } as const
+/** The Skills a unit can be set to. Outside SKILL_RANGE is allowed but flagged: rules are warnings, never blocks. */
+export const SKILL_BOUNDS = { min: 0, max: 8 } as const
 /** Units at Skill 2 or 6, together. */
 export const MAX_EXTREME_SKILLS = 2
 export const MAX_SHARED_CHASSIS = 2
@@ -94,7 +96,7 @@ export function importedUnits(units: { nameAndVariant: string; unitListId?: stri
   for (const u of units) {
     const entry = u.unitListId ? entries.get(u.unitListId) : undefined
     if (!entry) { result.skipped.push(u.nameAndVariant); continue }
-    const skill = Math.min(SKILL_RANGE.max, Math.max(SKILL_RANGE.min, Math.round(u.skill ?? 4)))
+    const skill = Math.min(SKILL_BOUNDS.max, Math.max(SKILL_BOUNDS.min, Math.round(u.skill ?? 4)))
     result.units.push({ entry, skill })
   }
   return result
@@ -228,7 +230,7 @@ export function checkForce(force: WnForce, list?: ListContext): ForceCheck {
 }
 
 /** Checks a deployment for one scenario: up to 250 PV and 10 units, ProtoMechs as a full Point, trailers hitched. */
-export function checkDeployment(force: WnForce, deployment: Pick<WnDeployment, 'unitIds' | 'artilleryIds'>): ForceCheck {
+export function checkDeployment(force: Pick<WnForce, 'units' | 'artillery'>, deployment: Pick<WnDeployment, 'unitIds' | 'artilleryIds'>): ForceCheck {
   const problems: string[] = []
   const units = force.units.filter(u => deployment.unitIds.includes(u.id))
   const artillery = force.artillery.filter(a => deployment.artilleryIds.includes(a.id))

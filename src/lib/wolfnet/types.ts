@@ -71,8 +71,11 @@ export interface WnSide {
   forceName: string
   faction: string | null
   era: number | null
+  /** The deployed units: picked in secret during setup and only sent once both players have finished deploying. */
   units: WnMatchUnit[]
   artillery: WnArtillery[]
+  /** The whole force, sent from the start so both players can read each other's list; missing on older matches. */
+  forceList?: { units: WnMatchUnit[]; artillery: WnArtillery[] }
   battle: SortieBattle
   /** Objective points scored. */
   vp: number
@@ -99,10 +102,14 @@ export interface WnSetup {
   option: TerrainOption | null
   /** Terrain pieces this player placed: piece id → when, so a piece both players tick goes to the first. */
   terrain: Record<string, number>
+  /** The 250 PV deployment is locked in; the opponent sees that it is, but not what it is. */
+  locked: boolean
   /** Templates checked again once all terrain is down. */
   templatesChecked: boolean
-  /** Setup finished on this device; the match goes on to Round 1. */
+  /** Deployment finished on this device; once both players are done, the match goes on to Round 1. */
   done: boolean
+  /** Both players have finished deploying, so each side's deployment is sent and shown. Stays true once set. */
+  revealed: boolean
 }
 
 export type MatchRole = 'host' | 'guest'
@@ -112,9 +119,11 @@ export interface WnMatch {
   role: MatchRole
   /** Scenario number on the roll table (1–10); the host picks it, the guest takes the host's. */
   scenario: number | null
-  /** The host's home edge; the guest takes the other. The host picks it, the guest takes the host's. */
-  hostColor?: SideColor
+  /** A one-off game: each player brings a single 250 PV list and deploys all of it. The host picks; the guest takes the host's. */
+  oneOff?: boolean
   me: WnSide
+  /** This player's saved deployments for the force, to pick from in setup; kept on this device only. */
+  deployments?: WnDeployment[]
   /** The opponent's side as last received; read-only here. */
   opponent: WnSide | null
   startedAt: string

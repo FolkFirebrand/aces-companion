@@ -70,6 +70,8 @@ export function MatchScreen() {
   const setup = sideSetup(me)
   const colors = matchColors(match)
   const order = terrainOrder(setup, sideSetup(opponent))
+  // The cards show once both players have finished deploying and revealed their deployments.
+  const playing = setup.done && setup.revealed
   const anyOpen = [...me.units, ...(opponent?.units ?? [])].some(u => openIds.includes(u.id))
 
   async function copyLink() {
@@ -136,6 +138,7 @@ export function MatchScreen() {
               ) : (
                 <span className="font-label font-bold">{scenario ? `${scenario.number}. ${scenario.name}` : 'The host is choosing…'}</span>
               )}
+              {match.oneOff && <StatusTag tone="neutral">One-off · 250 PV</StatusTag>}
               {scenario && (
                 <button type="button" className="field-label text-result underline min-h-touch" aria-expanded={showScenario} onClick={() => setShowScenario(!showScenario)}>
                   {showScenario ? 'Hide map' : 'Map and objectives'}
@@ -151,10 +154,10 @@ export function MatchScreen() {
           </div>
 
           <div className="grid grid-cols-2 gap-2" aria-label="Score">
-            <ScoreBox label={me.playerName || 'You'} vp={me.vp} mov={myMov} onVp={store.setVp} />
-            <ScoreBox label={opponent?.playerName || 'Opponent'} vp={opponent?.vp ?? 0} mov={opponent ? theirMov : null} />
+            <ScoreBox label={me.playerName || 'You'} vp={me.vp} mov={setup.revealed ? myMov : null} onVp={store.setVp} />
+            <ScoreBox label={opponent?.playerName || 'Opponent'} vp={opponent?.vp ?? 0} mov={opponent && setup.revealed ? theirMov : null} />
           </div>
-          {setup.done && (
+          {playing && (
             <p className="m-0 text-[13px] text-text-secondary">
               You are <strong style={{ color: SIDE_FILL[colors.me] }}>{colorName(colors.me)}</strong>.
               {order && <> Round 1 initiative: <strong style={{ color: SIDE_FILL[order.roundOne === 'me' ? colors.me : colors.opponent] }}>{order.roundOne === 'me' ? 'you' : opponent?.playerName || 'your opponent'}</strong>.</>}
@@ -170,7 +173,7 @@ export function MatchScreen() {
             <p className="m-0 text-[13px] text-result">Every opposing unit is destroyed: the game ends, and you add 1 objective point (to a maximum of {WIN_VP}).</p>
           )}
         </div>
-        {!tablet && setup.done && (
+        {!tablet && playing && (
           <div role="tablist" className="grid grid-cols-2">
             {(['me', 'opponent'] as Side[]).map(side => (
               <button key={side} type="button" role="tab" aria-selected={phoneSide === side} onClick={() => setPhoneSide(side)}
@@ -183,8 +186,8 @@ export function MatchScreen() {
         )}
       </header>
 
-      {!setup.done && <div className="max-w-4xl mx-auto px-3 py-3"><SetupPhase match={match} scenario={scenario} /></div>}
-      {setup.done && <div className={cn('mx-auto px-3 py-3 grid gap-4', tablet ? 'max-w-6xl grid-cols-2' : 'max-w-3xl')}>
+      {!playing && <div className="max-w-4xl mx-auto px-3 py-3"><SetupPhase match={match} scenario={scenario} /></div>}
+      {playing && <div className={cn('mx-auto px-3 py-3 grid gap-4', tablet ? 'max-w-6xl grid-cols-2' : 'max-w-3xl')}>
         {(tablet || phoneSide === 'me') && myColumn}
         {(tablet || phoneSide === 'opponent') && opponentColumn}
       </div>}
@@ -199,16 +202,18 @@ export function MatchScreen() {
         )}
         <div className="max-w-6xl mx-auto px-gutter py-2 flex items-center justify-between gap-2">
           <span className="shrink-0 flex flex-col text-[13px] leading-tight text-text-secondary">
-            <span className="font-label font-bold text-[15px] text-active whitespace-nowrap">{setup.done ? `ROUND ${me.battle.round}` : 'SETUP'}</span>
+            <span className="font-label font-bold text-[15px] text-active whitespace-nowrap">{playing ? `ROUND ${me.battle.round}` : 'SETUP'}</span>
             {myPending > 0 ? (
               <span className="whitespace-nowrap">{myPending} pending · <button type="button" className="underline text-text-primary" onClick={store.discardAllBattle}>Discard all</button></span>
             ) : <span>Nothing pending</span>}
           </span>
           <span className="flex gap-1.5 sm:gap-2 min-w-0">
             <DossierButton variant="secondary" className="w-auto h-touch px-2.5 sm:px-3.5 text-sm whitespace-nowrap" aria-expanded={leaving} onClick={() => setLeaving(!leaving)}>Leave</DossierButton>
-            {setup.done
+            {playing
               ? <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={store.endRound}>End round</DossierButton>
-              : <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={() => store.setSetupDone(true)}>Begin Round 1</DossierButton>}
+              : <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" disabled={!setup.locked || (setup.done && !setup.revealed)} onClick={() => store.setSetupDone(true)}>
+                {setup.done && !setup.revealed ? 'Waiting…' : setup.revealed ? 'Back to the cards' : 'Deployment done'}
+              </DossierButton>}
           </span>
         </div>
       </div>
