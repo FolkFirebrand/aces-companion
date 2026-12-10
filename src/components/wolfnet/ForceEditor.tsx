@@ -158,7 +158,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
           {confirmDelete ? (
             <>
               <span className="w-full text-sm">Delete {force.name || 'this force'} and its deployments from this device?</span>
-              <DossierButton variant="danger" onClick={() => { store.deleteForce(force.id); router.push('/wolfnet') }}>Delete force</DossierButton>
+              <DossierButton variant="danger" onClick={() => { store.deleteForce(force.id); router.replace('/wolfnet') }}>Delete force</DossierButton>
               <DossierButton variant="secondary" onClick={() => setConfirmDelete(false)}>Keep it</DossierButton>
             </>
           ) : (

@@ -167,7 +167,7 @@ export function SortieChecklist({ sortie, completeError, onCompleteError }: {
           {confirmDelete ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm text-danger">Delete this draft and everything recorded in it?</span>
-              <DossierButton variant="danger" onClick={() => { deleteSortie(sortie.id); router.push('/campaign') }}>Delete draft</DossierButton>
+              <DossierButton variant="danger" onClick={() => { deleteSortie(sortie.id); router.replace('/campaign') }}>Delete draft</DossierButton>
               <DossierButton variant="secondary" onClick={() => setConfirmDelete(false)}>Keep it</DossierButton>
             </div>
           ) : (
