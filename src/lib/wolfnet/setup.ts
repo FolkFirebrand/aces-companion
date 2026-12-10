@@ -2,20 +2,21 @@
 // Terrain Rules and Terrain Phase Order) and deployment. Numbers follow the rules book; the wording is our own.
 import type { SideColor, TerrainOption, WnMatch, WnSetup, WnSide } from './types'
 
-export const BLANK_SETUP: WnSetup = { templatesPlaced: false, roll: null, option: null, terrain: {}, templatesChecked: false, done: false }
+export const BLANK_SETUP: WnSetup = {
+  templatesPlaced: false, roll: null, option: null, terrain: {}, locked: false, templatesChecked: false, done: false, revealed: false,
+}
 
-/** A side's setup. A side saved before the setup phase existed was already playing, so it counts as done. */
+/** A side's setup. A side saved before the setup phase existed was already playing, so it counts as done and revealed. */
 export function sideSetup(side: WnSide | null | undefined): WnSetup {
   if (!side) return BLANK_SETUP
-  return side.setup ?? { ...BLANK_SETUP, done: true }
+  return side.setup ? { ...BLANK_SETUP, ...side.setup } : { ...BLANK_SETUP, locked: true, done: true, revealed: true }
 }
 
 export const otherColor = (color: SideColor): SideColor => (color === 'blue' ? 'red' : 'blue')
 
-/** This device's colour and the opponent's: the host's is chosen, the guest has the other. */
-export function matchColors(match: Pick<WnMatch, 'role' | 'hostColor'>): { me: SideColor; opponent: SideColor } {
-  const host = match.hostColor ?? 'blue'
-  const me = match.role === 'host' ? host : otherColor(host)
+/** This device's colour and the opponent's: the host is always Red, the guest Blue. */
+export function matchColors(match: Pick<WnMatch, 'role'>): { me: SideColor; opponent: SideColor } {
+  const me: SideColor = match.role === 'host' ? 'red' : 'blue'
   return { me, opponent: otherColor(me) }
 }
 

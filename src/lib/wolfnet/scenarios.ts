@@ -39,8 +39,6 @@ export interface Scenario {
   beta?: true
   objective: string
   components: string[]
-  /** Placing the templates and anything else done before deployment. */
-  setup: string[]
   rules: string[]
   scoring: string[]
   /** How the game is won, outright and at time. */
@@ -86,11 +84,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [ACROSS_BACK_ROWS, DOWN_TO_BACK_ROWS],
     objective: "Destroy the opponent's three bunkers (20 HP each), attacking only through the door's line-of-sight zone or by infiltrating with infantry.",
     components: ['3 blue and 3 red 3" bunker templates', '6 D20s, one per bunker, to track its damage'],
-    setup: [
-      'Each side has two bunkers 13" from the centre line toward its home edge, 10" either side of the middle, doors facing inward.',
-      'The third pair sits back to back on the centre line in the middle, each door facing its own home edge.',
-      'Set a D20 to 20 on each bunker.',
-    ],
     rules: [
       'Bunkers are 1" tall; the wedge in front of the door is 0".',
       'A bunker only takes weapon or physical damage from attacks with a clear line to its door. HT, IF and ART can\'t damage it.',
@@ -109,12 +102,7 @@ export const SCENARIOS: Scenario[] = [
     number: 2, name: 'Capture the Flag', page: 17,
     dimensions: [{ axis: 'x', stops: [0, 6, MID, 30, TABLE.width], at: 17.5 }, { axis: 'y', stops: [0, CENTRE_LINE, TABLE.depth], at: 1.3 }],
     objective: 'Carry flags from the three centre objectives back to your team base.',
-    components: ['Orange, purple and green 3" OATs, plus a blue and a red 3" team base', 'Three 1" flag tokens'],
-    setup: [
-      'The three coloured OATs go on the centre line: one in the middle, one 12" to each side.',
-      'Each team base goes in the middle of its own home edge.',
-      'Put each flag token on the OAT of its colour.',
-    ],
+    components: ['Orange, purple and green 3" OATs, plus a blue and a red 3" team base', 'Three 1" flag tokens, each starting on the OAT of its colour'],
     rules: [
       'Pick up a flag in End Phase step 1 with a grounded, uncontested, dismounted unit on the OAT or touching a dropped flag. The token then travels in base contact.',
       'If the carrier is destroyed, the flag drops where it stood (End Phase step 2).',
@@ -139,7 +127,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [ACROSS_BACK_ROWS, DOWN_TO_BACK_ROWS],
     objective: 'Hold objectives with grounded, uncontested, dismounted units in the End Phase.',
     components: ['Five plain 3" OATs', '4 blue and 4 red tokens to mark control'],
-    setup: ['One OAT in the middle of the table.', 'Two more on each side, 13" from the centre line toward its home edge and 10" either side of the middle.'],
     rules: [
       'Claim an OAT in End Phase step 4 with a grounded, uncontested, dismounted unit on it; swap any enemy token for yours.',
       'If an OAT is contested in the End Phase, take every token off it.',
@@ -159,7 +146,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [{ axis: 'x', stops: [0, MID, TABLE.width], at: 16.5 }, { axis: 'y', stops: [0, CENTRE_LINE, TABLE.depth], at: 1.3 }],
     objective: 'Have the greater combined size of grounded units on the 5" objective in the End Phase.',
     components: ['One 5" OAT'],
-    setup: ['The 5" OAT goes in the middle of the table.'],
     rules: [
       'A unit counts if its base is on the OAT, it\'s grounded, and it survives to End Phase step 4.',
       'ProtoMechs, Conventional Infantry and Battle Armor don\'t count toward size.',
@@ -173,7 +159,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [],
     objective: "Destroy the opponent's units.",
     components: ['None'],
-    setup: ['No templates. Place terrain and deploy as usual.'],
     rules: ['Crippled units count half their PV toward PV destroyed.'],
     scoring: ['65 PV destroyed: 1 point · 130 PV: 2 · 195 PV: 3 · every unit: 4.'],
     win: ['Destroy every enemy unit by End Phase step 4 to win outright.', 'At time: most points.'],
@@ -184,10 +169,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [DOWN_TO_BACK_ROWS],
     objective: "Control zones A and B and the opponent's home zone by combined unit size.",
     components: ['3 blue and 3 red tokens to mark zone control'],
-    setup: [
-      'Each home zone is the 8" nearest that player\'s home edge.',
-      'The middle of the table splits at the centre line into zones A and B.',
-    ],
     rules: [
       'In End Phase step 4, the greater combined size of grounded, dismounted units controls a zone. A tie contests it and clears control.',
       'A base across a border counts where most of it sits; if split evenly, declare the zone when it ends its move.',
@@ -210,11 +191,8 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [],
     objective: 'Destroy the two enemy Command Units, then capture the tokens they leave.',
     components: ['2 blue and 2 red 1" tokens'],
-    setup: [
-      'No templates on the table at the start.',
-      'As you deploy, name two Command Units. One must be your highest-PV deployed unit (your choice on a tie); neither may be CI or BA.',
-    ],
     rules: [
+      'Name two Command Units as you deploy. One must be your highest-PV deployed unit (your choice on a tie); neither may be CI or BA.',
       'A destroyed Command Unit is replaced by a 1" token of its side\'s colour.',
       'Capture an enemy token with a grounded, uncontested, dismounted unit in End Phase step 1.',
       'Friendly units can contest their own side\'s tokens but not capture them.',
@@ -228,7 +206,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [{ ...ACROSS_BACK_ROWS, at: 5 }, DOWN_TO_BACK_ROWS],
     objective: "Capture all three of the opponent's 1\" objectives near their home edge.",
     components: ['3 blue and 3 red 1" OATs'],
-    setup: ['Each player places their three OATs on the home-edge side of the line 8" in: one in the middle, one 10" to each side.'],
     rules: [
       'Overlap an enemy OAT with a grounded or dismounted unit in End Phase step 4 to capture it; then take it off the table.',
       'You may stand on your own OATs. OATs can\'t be contested.',
@@ -249,10 +226,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [ACROSS_BACK_ROWS, { axis: 'x', stops: [0, 6, MID, 30, TABLE.width], at: 17.5 }, DOWN_TO_BACK_ROWS],
     objective: "Hold the pressure plates to open the opponent's bunker doors, then damage the bunkers (20 HP each).",
     components: ['Three plain 3" OATs (the pressure plates)', '2 blue and 2 red 3" bunker templates'],
-    setup: [
-      'The plates go on the centre line: one in the middle, one 12" to each side.',
-      'Each side\'s bunkers go 13" from the centre line toward its home edge, 10" either side of the middle, doors facing the centre.',
-    ],
     rules: [
       'At the end of the Movement Phase, combined size on a plate opens enemy doors: size 1 on a side plate opens the bunker on that side; size 4 on the middle plate opens both.',
       'Doors close in End Phase step 2. A closed bunker takes no damage and can\'t be infiltrated.',
@@ -273,10 +246,6 @@ export const SCENARIOS: Scenario[] = [
     dimensions: [ACROSS_BACK_ROWS, DOWN_TO_BACK_ROWS],
     objective: "Destroy the opponent's encampments with aimed shots and outnumber them in their half.",
     components: ['2 blue and 2 red 3" bunker templates (the encampments)'],
-    setup: [
-      'Each side\'s encampments go 13" from the centre line toward its home edge, 10" either side of the middle, doors facing the centre.',
-      'The centre line splits the table into each player\'s zone of control.',
-    ],
     rules: [
       'A unit on the centre line declares its zone when it ends its move; if it doesn\'t, it\'s in its own.',
       'Destroy an encampment with an aimed shot: a unit with at least 1 short-range damage, touching the door, rolls 2D6 against Skill + 2 + its movement modifier in place of its attack.',

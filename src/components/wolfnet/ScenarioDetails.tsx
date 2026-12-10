@@ -22,7 +22,6 @@ export function ScenarioDetails({ scenario }: { scenario: Scenario }) {
       <div className="flex flex-col gap-2 min-w-0">
         <p className="m-0 font-bold">{scenario.objective}</p>
         <Part title="Components" items={scenario.components} />
-        <Part title="Setup" items={scenario.setup} />
         <Part title="Rules" items={scenario.rules} />
         <Part title="Scoring" items={scenario.scoring} />
         <Part title="Victory" items={scenario.win} />

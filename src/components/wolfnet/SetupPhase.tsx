@@ -6,8 +6,11 @@ import {
   piecesPlaced, sideSetup, terrainOrder, terrainRoll, type TerrainCategory, type Who,
 } from '@/lib/wolfnet/setup'
 import { placements, type Scenario } from '@/lib/wolfnet/scenarios'
-import type { SideColor, WnMatch } from '@/lib/wolfnet/types'
+import { ARTILLERY, FORCE_PV, TYPE_NAMES, forcePv } from '@/lib/wolfnet/rules'
+import type { SideColor, WnMatch, WnSide } from '@/lib/wolfnet/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
+import { Select } from '@/components/sortie/fields'
+import { DeploymentPicker, DeploymentTotals } from './DeploymentPicker'
 import { ScenarioMap, SIDE_FILL } from './ScenarioMap'
 import { cn } from '@/lib/utils'
 
@@ -46,7 +49,33 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
   )
 }
 
-/** Before Round 1: sides, templates, the Terrain Phase in the rules' order, then deployment. */
+/** A force list as the other player reads it: every unit with its Skill and PV, and any artillery. */
+function ForceListView({ list }: { list: NonNullable<WnSide['forceList']> }) {
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <span className="field-label text-text-secondary">{list.units.length} units · {forcePv(list.units, list.artillery)}/{FORCE_PV} PV</span>
+      <ul className="m-0 p-0 list-none bg-surface-deep border border-line">
+        {list.units.map(u => (
+          <li key={u.id} className="flex items-center gap-3 px-2 py-1 border-b border-line last:border-b-0">
+            <span className="flex-1 min-w-0 flex flex-col">
+              <span className="font-label font-bold truncate">{u.name}</span>
+              <span className="text-xs text-text-secondary">{TYPE_NAMES[u.type]} · Skill {u.skill}</span>
+            </span>
+            <span className="font-mono font-bold text-active">{u.pv}</span>
+          </li>
+        ))}
+        {list.artillery.map(a => (
+          <li key={a.id} className="flex items-center gap-3 px-2 py-1 border-b border-line last:border-b-0">
+            <span className="flex-1 min-w-0 font-label font-bold truncate">{ARTILLERY[a.kind].name}</span>
+            <span className="font-mono font-bold text-active">{ARTILLERY[a.kind].pv}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Before Round 1: sides, force lists and the secret 250 PV pick, templates, the Terrain Phase, then deployment. */
 export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scenario | undefined }) {
   const store = useWolfnetStore()
   const colors = matchColors(match)
@@ -61,8 +90,9 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
   const order = terrainOrder(me, opponent)
   const placed = piecesPlaced(me, opponent)
   const next = nextToPlace(order, placed)
-  const sidesLocked = me.roll !== null || opponent.roll !== null
-  const host = match.role === 'host'
+  const list = match.me.forceList
+  const pick = { unitIds: match.me.units.map(u => u.id), artilleryIds: match.me.artillery.map(a => a.id) }
+  const savedLists = (match.deployments ?? []).filter(d => d.unitIds.length > 0)
 
   const bothTicks = (mine: boolean, theirs: boolean, what: string, onToggle: (v: boolean) => void) => (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -78,20 +108,58 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
         <p className="m-0 text-sm text-text-secondary">Work down the steps together. Each of you ticks your own boxes; your ticks show in your colour on both devices.</p>
       </div>
 
-      <Step n={1} title="Sides and home edges" done={sidesLocked}>
+      <Step n={1} title="Sides and home edges" done>
         <p className="m-0 text-sm">
           You are <strong style={{ color: SIDE_FILL[colors.me] }}>{colorName(colors.me)}</strong>: your home edge is the {colors.me === 'blue' ? 'top' : 'bottom'} of the map.
           {' '}{match.opponent ? theirName : 'Your opponent'} is <strong style={{ color: SIDE_FILL[colors.opponent] }}>{colorName(colors.opponent)}</strong>.
         </p>
-        {host && !sidesLocked && (
-          <DossierButton variant="secondary" className="self-start" onClick={() => store.setHostColor(colors.me === 'blue' ? 'red' : 'blue')}>
-            Swap: I&apos;ll be {colorName(colors.opponent)}
-          </DossierButton>
-        )}
-        {!host && !sidesLocked && <p className="m-0 text-xs text-text-muted">The host picks colours; they can swap until the terrain roll.</p>}
       </Step>
 
-      <Step n={2} title="Place the scenario's templates" done={me.templatesPlaced && opponent.templatesPlaced}>
+      <Step n={2} title="Swap force lists" done={!!match.opponent?.forceList}>
+        <p className="m-0 text-sm">Read your opponent&apos;s whole force. They can read yours the same way.</p>
+        {match.opponent?.forceList
+          ? <ForceListView list={match.opponent.forceList} />
+          : <p className="m-0 text-sm text-text-secondary">{match.opponent ? `${theirName}'s app hasn't sent a force list. Swap lists by hand.` : 'Waiting for your opponent to join.'}</p>}
+      </Step>
+
+      {match.oneOff ? (
+        <Step n={3} title="Your 250 PV list" done={me.locked && opponent.locked}>
+          <p className="m-0 text-sm">One-off game: you each deploy your whole list, so there&apos;s nothing to pick.</p>
+          {list && <DeploymentTotals force={list} pick={pick} />}
+        </Step>
+      ) : (
+        <Step n={3} title="Pick your 250 PV in secret" done={me.locked && opponent.locked}>
+          <p className="m-0 text-sm">Pick up to 250 PV and 10 units from your force. Your opponent can&apos;t see your pick until you&apos;ve both finished deploying.</p>
+          {list && !me.locked && savedLists.length > 0 && (
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              Start from a saved deployment
+              <Select id="wn-setup-saved" value="" className="w-auto min-w-[12rem]" onChange={id => {
+                const saved = savedLists.find(d => d.id === id)
+                if (saved) store.setDeployment(saved)
+              }}>
+                <option value="">–</option>
+                {savedLists.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </Select>
+            </label>
+          )}
+          {list && (me.locked
+            ? <>
+                <DeploymentTotals force={list} pick={pick} />
+                <ul className="m-0 pl-4 text-sm">{match.me.units.map(u => <li key={u.id}>{u.name} · {u.pv} PV</li>)}{match.me.artillery.map(a => <li key={a.id}>{ARTILLERY[a.kind].name}</li>)}</ul>
+              </>
+            : <DeploymentPicker force={list} pick={pick} onChange={store.setDeployment} />)}
+          <div className="flex flex-wrap items-center gap-3">
+            {!me.locked
+              ? <DossierButton variant="primary" className="w-auto px-4" disabled={pick.unitIds.length === 0} onClick={() => store.setLocked(true)}>Lock in my 250</DossierButton>
+              : !me.done && !me.revealed && <DossierButton variant="secondary" className="w-auto px-4" onClick={() => store.setLocked(false)}>Change my pick</DossierButton>}
+            <span className="text-sm text-text-secondary">
+              {match.opponent ? `${theirName} ${opponent.locked ? 'has locked in.' : 'is still picking.'}` : 'Opponent not joined yet.'}
+            </span>
+          </div>
+        </Step>
+      )}
+
+      <Step n={4} title="Place the scenario's templates" done={me.templatesPlaced && opponent.templatesPlaced}>
         {scenario && (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,18rem)_1fr] text-sm">
             <ScenarioMap scenario={scenario} />
@@ -110,7 +178,7 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
         {bothTicks(me.templatesPlaced, opponent.templatesPlaced, 'Templates placed', store.setTemplatesPlaced)}
       </Step>
 
-      <Step n={3} title="Terrain Phase initiative" done={order !== null}>
+      <Step n={5} title="Terrain Phase initiative" done={order !== null}>
         <p className="m-0 text-sm">Each player rolls 2D6. The higher roll picks one: <strong>place the first terrain piece</strong>, or <strong>win initiative in Round 1</strong>. The other player gets the other.</p>
         <div className="grid grid-cols-2 gap-2">
           {(['me', 'opponent'] as Who[]).map(who => {
@@ -158,7 +226,7 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
         )}
       </Step>
 
-      <Step n={4} title={`Place terrain · ${placed} of ${TERRAIN_PIECES.length}`} done={placed === TERRAIN_PIECES.length}>
+      <Step n={6} title={`Place terrain · ${placed} of ${TERRAIN_PIECES.length}`} done={placed === TERRAIN_PIECES.length}>
         <p className="m-0 text-sm">Take turns placing one piece at a time until all ten are down. Tick each piece you place; your tick shows in your colour.</p>
         {next && (
           <p className="m-0 px-2 py-1.5 text-sm font-bold border-l-4 bg-surface-deep" style={{ borderColor: SIDE_FILL[color(next)] }}>
@@ -203,23 +271,49 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
         </div>
       </Step>
 
-      <Step n={5} title="Check the templates again" done={me.templatesChecked && opponent.templatesChecked}>
+      <Step n={7} title="Check the templates again" done={me.templatesChecked && opponent.templatesChecked}>
         <p className="m-0 text-sm">With all the terrain down, check every template is still where the map shows. Measure again for any on a hill.</p>
         {bothTicks(me.templatesChecked, opponent.templatesChecked, 'Templates checked', store.setTemplatesChecked)}
       </Step>
 
-      <Step n={6} title="Deploy" done={false}>
+      <Step n={8} title="Deploy" done={me.revealed}>
         <ul className="m-0 pl-4 text-sm flex flex-col gap-0.5">
           <li>Roll for deployment. The loser places their first unit or units within 2&quot; of their home edge, then you alternate as for Front-Loaded Initiative until everything is down.</li>
           <li>As each unit is placed, announce Stealth, deliberate overheating and ECM/ECCM.</li>
-          {scenario?.number === 7 && <li>Headhunter: name your two Command Units as you deploy (open a card and tap Command Unit).</li>}
-          <li>Once everyone is deployed, both forces&apos; cards are open to view.</li>
+          {scenario?.number === 7 && <li>Headhunter: name two Command Units as you deploy. One must be your highest-PV deployed unit (your choice on a tie); neither may be CI or BA.</li>}
+          <li>When you&apos;ve both finished deploying, tap Deployment done. Once you both have, each side&apos;s deployment is revealed and Round 1 begins.</li>
         </ul>
+        {scenario?.number === 7 && match.me.units.length > 0 && (
+          <ul className="m-0 p-0 list-none bg-surface-deep border border-line" aria-label="Command Units">
+            {match.me.units.map(u => {
+              const command = match.me.commandUnitIds.includes(u.id)
+              return (
+                <li key={u.id} className="flex items-center gap-3 px-2 border-b border-line last:border-b-0">
+                  <span className="flex-1 min-w-0 truncate text-sm"><span className="font-label font-bold">{u.name}</span> · {u.pv} PV</span>
+                  <button type="button" aria-pressed={command} onClick={() => store.toggleCommandUnit(u.id)}
+                    className={cn('min-h-touch px-3 field-label border-2 my-1', command ? 'border-active bg-active text-on-active' : 'border-line text-text-secondary')}>
+                    Command Unit
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
         {order && (
           <p className="m-0 text-sm">Round 1 initiative goes to <strong style={{ color: SIDE_FILL[color(order.roundOne)] }}>{name(order.roundOne)}</strong>.</p>
         )}
-        <DossierButton variant="primary" className="sm:max-w-xs" onClick={() => store.setSetupDone(true)}>Begin Round 1</DossierButton>
-        {(placed < TERRAIN_PIECES.length || !order) && <p className="m-0 text-xs text-text-muted">You can begin before every box is ticked, e.g. if you set up the table without the app.</p>}
+        {me.done && !me.revealed ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="m-0 text-sm text-result">Waiting for {theirName} to finish deploying.</p>
+            <DossierButton variant="secondary" className="w-auto px-4" onClick={() => store.setSetupDone(false)}>Not done yet</DossierButton>
+          </div>
+        ) : (
+          <DossierButton variant="primary" className="sm:max-w-xs" disabled={!me.locked} onClick={() => store.setSetupDone(true)}>
+            {me.revealed ? 'Back to the cards' : 'Deployment done'}
+          </DossierButton>
+        )}
+        {!me.locked && <p className="m-0 text-xs text-text-muted">Lock in your 250 PV first (step 3).</p>}
+        {me.locked && !me.done && (placed < TERRAIN_PIECES.length || !order) && <p className="m-0 text-xs text-text-muted">You can finish before every box is ticked, e.g. if you set up the table without the app.</p>}
       </Step>
     </div>
   )

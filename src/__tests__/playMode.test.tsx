@@ -4,6 +4,7 @@ import { useWolfnetStore } from '@/store/wolfnet'
 import { PlayMode } from '@/components/play/PlayMode'
 import { MatchScreen } from '@/components/wolfnet/MatchScreen'
 import type { OpposingUnit } from '@/lib/types'
+import { BLANK_SETUP } from '@/lib/wolfnet/setup'
 import type { WnMatchUnit, WnSide } from '@/lib/wolfnet/types'
 
 jest.mock('next/navigation', () => ({
@@ -64,19 +65,19 @@ const wnSide = (playerId: string, units: WnMatchUnit[]): WnSide => ({
   vp: 0, commandUnitIds: [], updatedAt: 0,
 })
 
-test('Wolfnet: a new match starts in Setup, and Begin Round 1 brings up the cards', () => {
+test('Wolfnet: a new match starts in Setup, and finishing deployment once the opponent has brings up the cards', () => {
   act(() => useWolfnetStore.setState({
     match: {
       code: 'ABCDEF', role: 'host', scenario: 1, startedAt: '',
-      me: { ...wnSide('me', [wnUnit('m1', 'Atlas AS7-D')]), setup: { templatesPlaced: false, roll: null, option: null, terrain: {}, templatesChecked: false, done: false } },
-      opponent: null,
+      me: { ...wnSide('me', [wnUnit('m1', 'Atlas AS7-D')]), setup: { ...BLANK_SETUP, locked: true } },
+      opponent: { ...wnSide('them', [wnUnit('t1', 'Locust LCT-1V')]), setup: { ...BLANK_SETUP, locked: true, done: true } },
     },
   }))
   render(<MatchScreen />)
   expect(screen.getByRole('heading', { name: 'Setup' })).toBeTruthy()
   fireEvent.click(screen.getByRole('checkbox', { name: /Large primary terrain/ }))
-  expect(screen.getByText('Blue placed')).toBeTruthy()
-  fireEvent.click(screen.getAllByRole('button', { name: 'Begin Round 1' })[0])
+  expect(screen.getByText('Red placed')).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Deployment done' })[0])
   expect(card(/Atlas/)).toBeTruthy()
 })
 

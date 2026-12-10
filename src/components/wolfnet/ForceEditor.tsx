@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { ERAS } from '@/lib/unit-list/convert'
 import {
-  ARTILLERY, FORCE_PV, GENERAL_LISTS, MAX_FORCE_UNITS, SKILL_RANGE, TYPE_LIMITS, TYPE_NAMES, checkDeployment, checkForce,
+  ARTILLERY, FORCE_PV, GENERAL_LISTS, MAX_FORCE_UNITS, SKILL_BOUNDS, TYPE_LIMITS, TYPE_NAMES, checkDeployment, checkForce,
   defaultGeneralList, forcePv, importedUnits, playableFactions, unitPv,
 } from '@/lib/wolfnet/rules'
 import type { ListContext } from '@/lib/wolfnet/rules'
@@ -108,9 +108,9 @@ export function ForceEditor({ force }: { force: WnForce }) {
                     <span className="text-xs text-text-secondary">{TYPE_NAMES[u.type]} · Size {u.size} · {u.basePv} PV at Skill 4{u.rules && u.rules !== 'Introductory' ? ` · ${u.rules}` : ''}</span>
                   </span>
                   <span className="flex items-center gap-1" role="group" aria-label={`Skill of ${u.name}`}>
-                    <button type="button" className={stepper} aria-label="Better Skill" disabled={u.skill <= SKILL_RANGE.min} onClick={() => store.setUnitSkill(force.id, u.id, u.skill - 1)}>−</button>
+                    <button type="button" className={stepper} aria-label="Better Skill" disabled={u.skill <= SKILL_BOUNDS.min} onClick={() => store.setUnitSkill(force.id, u.id, u.skill - 1)}>−</button>
                     <span className="w-14 text-center font-label text-xs text-text-secondary">SKILL<br /><span className="font-mono font-bold text-base text-text-primary">{u.skill}</span></span>
-                    <button type="button" className={stepper} aria-label="Worse Skill" disabled={u.skill >= SKILL_RANGE.max} onClick={() => store.setUnitSkill(force.id, u.id, u.skill + 1)}>+</button>
+                    <button type="button" className={stepper} aria-label="Worse Skill" disabled={u.skill >= SKILL_BOUNDS.max} onClick={() => store.setUnitSkill(force.id, u.id, u.skill + 1)}>+</button>
                   </span>
                   <span className="w-12 text-right font-mono font-bold text-lg text-active">{unitPv(u)}</span>
                   <button type="button" aria-label={`Remove ${u.name}`} onClick={() => store.removeUnit(force.id, u.id)}

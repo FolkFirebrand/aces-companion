@@ -2,10 +2,11 @@
 // On the site, Ably relays the messages (the key stays on the server; /api/wolfnet/token hands out a pass for one
 // match's channel). Where no key is set up, e.g. local development, messages only go between tabs of one browser,
 // which share one player and match; that is enough for tests to stand in for an opponent, not for two players.
-import type { MatchRole, SideColor, WnSide } from './types'
+import { sideSetup } from './setup'
+import type { MatchRole, WnSide } from './types'
 
 export type MatchMessage =
-  | { kind: 'side'; from: string; role: MatchRole; scenario: number | null; hostColor?: SideColor; side: WnSide }
+  | { kind: 'side'; from: string; role: MatchRole; scenario: number | null; oneOff?: boolean; side: WnSide }
   /** Sent on joining: asks the other device to send its side again. */
   | { kind: 'hello'; from: string }
 
@@ -27,8 +28,12 @@ export function channelName(code: string): string {
   return `wolfnet:${code}`
 }
 
-/** The side as the opponent sees it: committed marks only, without changes still pending on this device. */
+/**
+ * The side as the opponent sees it: committed marks only, without changes still pending on this device. Until both
+ * players have finished deploying, the deployment itself stays on this device.
+ */
 export function publicSide(side: WnSide): WnSide {
+  if (!sideSetup(side).revealed) return { ...side, units: [], artillery: [], commandUnitIds: [], battle: { round: side.battle.round, units: {} } }
   return {
     ...side,
     battle: { ...side.battle, units: Object.fromEntries(Object.entries(side.battle.units).map(([id, r]) => [id, { committed: r.committed, notes: r.notes, destroyedRound: r.destroyedRound }])) },
