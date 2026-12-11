@@ -6,11 +6,12 @@ import {
   piecesPlaced, sideSetup, terrainOrder, terrainRoll, type TerrainCategory, type Who,
 } from '@/lib/wolfnet/setup'
 import { placements, type Scenario } from '@/lib/wolfnet/scenarios'
-import { ARTILLERY, FORCE_PV, TYPE_NAMES, forcePv } from '@/lib/wolfnet/rules'
-import type { SideColor, WnMatch, WnSide } from '@/lib/wolfnet/types'
+import { FORCE_PV } from '@/lib/wolfnet/rules'
+import type { SideColor, WnMatch } from '@/lib/wolfnet/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { Select } from '@/components/sortie/fields'
 import { DeploymentPicker, DeploymentTotals } from './DeploymentPicker'
+import { ForceListView } from './UnitCards'
 import { ScenarioMap, SIDE_FILL } from './ScenarioMap'
 import { cn } from '@/lib/utils'
 
@@ -46,32 +47,6 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
       </h3>
       {children}
     </section>
-  )
-}
-
-/** A force list as the other player reads it: every unit with its Skill and PV, and any artillery. */
-function ForceListView({ list }: { list: NonNullable<WnSide['forceList']> }) {
-  return (
-    <div className="flex flex-col gap-1 text-sm">
-      <span className="field-label text-text-secondary">{list.units.length} units · {forcePv(list.units, list.artillery)}/{FORCE_PV} PV</span>
-      <ul className="m-0 p-0 list-none bg-surface-deep border border-line">
-        {list.units.map(u => (
-          <li key={u.id} className="flex items-center gap-3 px-2 py-1 border-b border-line last:border-b-0">
-            <span className="flex-1 min-w-0 flex flex-col">
-              <span className="font-label font-bold truncate">{u.name}</span>
-              <span className="text-xs text-text-secondary">{TYPE_NAMES[u.type]} · Skill {u.skill}</span>
-            </span>
-            <span className="font-mono font-bold text-active">{u.pv}</span>
-          </li>
-        ))}
-        {list.artillery.map(a => (
-          <li key={a.id} className="flex items-center gap-3 px-2 py-1 border-b border-line last:border-b-0">
-            <span className="flex-1 min-w-0 font-label font-bold truncate">{ARTILLERY[a.kind].name}</span>
-            <span className="font-mono font-bold text-active">{ARTILLERY[a.kind].pv}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }
 
@@ -115,10 +90,10 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
         </p>
       </Step>
 
-      <Step n={2} title="Swap force lists" done={!!match.opponent?.forceList}>
-        <p className="m-0 text-sm">Read your opponent&apos;s whole force. They can read yours the same way.</p>
+      <Step n={2} title={`${theirName}'s force list`} done={!!match.opponent?.forceList}>
+        <p className="m-0 text-sm">Read your opponent&apos;s whole force: tap a unit to open its card. They can read yours the same way.</p>
         {match.opponent?.forceList
-          ? <ForceListView list={match.opponent.forceList} />
+          ? <ForceListView units={match.opponent.forceList.units} artillery={match.opponent.forceList.artillery} limit={FORCE_PV} />
           : <p className="m-0 text-sm text-text-secondary">{match.opponent ? `${theirName}'s app hasn't sent a force list. Swap lists by hand.` : 'Waiting for your opponent to join.'}</p>}
       </Step>
 
@@ -126,6 +101,7 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
         <Step n={3} title="Your 250 PV list" done={me.locked && opponent.locked}>
           <p className="m-0 text-sm">One-off game: you each deploy your whole list, so there&apos;s nothing to pick.</p>
           {list && <DeploymentTotals force={list} pick={pick} />}
+          {list && <ForceListView units={list.units} artillery={list.artillery} />}
         </Step>
       ) : (
         <Step n={3} title="Pick your 250 PV in secret" done={me.locked && opponent.locked}>
@@ -145,7 +121,7 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
           {list && (me.locked
             ? <>
                 <DeploymentTotals force={list} pick={pick} />
-                <ul className="m-0 pl-4 text-sm">{match.me.units.map(u => <li key={u.id}>{u.name} · {u.pv} PV</li>)}{match.me.artillery.map(a => <li key={a.id}>{ARTILLERY[a.kind].name}</li>)}</ul>
+                <ForceListView units={match.me.units} artillery={match.me.artillery} />
               </>
             : <DeploymentPicker force={list} pick={pick} onChange={store.setDeployment} />)}
           <div className="flex flex-wrap items-center gap-3">

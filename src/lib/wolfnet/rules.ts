@@ -251,7 +251,7 @@ export function matchUnits(force: WnForce, unitIds: string[]): WnMatchUnit[] {
 }
 
 /** A match unit as the Alpha Strike card shows it. IndustrialMechs use the 'Mech card; ProtoMechs the infantry one. */
-export function cardUnit(unit: WnMatchUnit): Unit {
+export function cardUnit(unit: WnUnit): Unit {
   return {
     id: unit.id,
     nameAndVariant: unit.name,

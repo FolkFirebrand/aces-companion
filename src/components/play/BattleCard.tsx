@@ -170,7 +170,7 @@ export interface BattleCardToggle {
   onToggle: () => void
 }
 
-export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, onToggle, readOnly, edgeTokens, tags = [], toggles = [] }: {
+export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, onToggle, readOnly, edgeTokens, tags = [], toggles = [], closedStats = false }: {
   actions: BattleCardActions
   unit: Unit
   record: UnitBattle
@@ -187,6 +187,8 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
   tags?: string[]
   /** Extra chips on the open card; not shown read-only. */
   toggles?: BattleCardToggle[]
+  /** Damage and OV on the closed card's line too, beside movement. */
+  closedStats?: boolean
 }) {
   const shown = shownMarks(record)
   const readout = cardReadout(unit, shown, skill)
@@ -239,7 +241,16 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
             {pilotName && `${pilotName} · `}Sk {skill}
             {/* Movement and sprint on the closed card; the open card has them in the stat row. */}
             {!open && !!unit.move?.length && (
-              <> · <span className={cn(readout.move !== readout.baseMove && 'text-danger')}>MV {readout.move}{readout.sprint !== '–' && ` · SPR ${readout.sprint}`}</span></>
+              <> · <span className={cn(readout.move !== readout.baseMove && 'text-danger')}>MV {readout.move}{!closedStats && readout.sprint !== '–' && ` · SPR ${readout.sprint}`}</span></>
+            )}
+            {!open && closedStats && (
+              <>
+                {' · '}
+                <span className={cn(readout.damage.some((d, i) => d.text !== committedReadout.damage[i].text) && 'text-danger')}>
+                  DMG {readout.damage.map(d => d.text).join('/')}
+                </span>
+                {' · '}OV {unit.overheat ?? 0}
+              </>
             )}
           </span>
           {committedDestroyed && <StatusTag tone="hurt">Destroyed{record.destroyedRound ? ` · round ${record.destroyedRound}` : ''}</StatusTag>}
