@@ -237,9 +237,18 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
         <span className={cn('flex flex-wrap items-center gap-1.5 text-xs', headerBar ? 'text-on-active' : 'text-text-secondary')}>
           <span>
             {pilotName && `${pilotName} · `}Sk {skill}
-            {/* Movement and sprint on the closed card; the open card has them in the stat row. */}
+            {/* Movement, damage and OV on the closed card; the open card has them in the stat row. */}
             {!open && !!unit.move?.length && (
-              <> · <span className={cn(readout.move !== readout.baseMove && 'text-danger')}>MV {readout.move}{readout.sprint !== '–' && ` · SPR ${readout.sprint}`}</span></>
+              <> · <span className={cn(readout.move !== readout.baseMove && 'text-danger')}>MV {readout.move}</span></>
+            )}
+            {!open && !readout.missingStats && (
+              <>
+                {' · '}
+                <span className={cn(readout.damage.some((d, i) => d.text !== committedReadout.damage[i].text) && 'text-danger')}>
+                  DMG {readout.damage.map(d => d.text).join('/')}
+                </span>
+                {' · '}OV {unit.overheat ?? 0}
+              </>
             )}
           </span>
           {committedDestroyed && <StatusTag tone="hurt">Destroyed{record.destroyedRound ? ` · round ${record.destroyedRound}` : ''}</StatusTag>}

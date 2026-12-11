@@ -1,8 +1,9 @@
 'use client'
 
-import { ARTILLERY, MAX_DEPLOYED_UNITS, SCENARIO_PV, TYPE_NAMES, checkDeployment, forcePv, unitPv } from '@/lib/wolfnet/rules'
+import { ARTILLERY, MAX_DEPLOYED_UNITS, SCENARIO_PV, checkDeployment, forcePv } from '@/lib/wolfnet/rules'
 import type { WnDeployment, WnForce } from '@/lib/wolfnet/types'
 import { StatusTag } from '@/components/dossier/StatusTag'
+import { ArtilleryLine, UnitCard, useOpenCards } from './UnitCards'
 import { cn } from '@/lib/utils'
 
 export type DeploymentPick = Pick<WnDeployment, 'unitIds' | 'artilleryIds'>
@@ -35,41 +36,37 @@ export function DeploymentTotals({ force, pick }: { force: ForceList; pick: Depl
   )
 }
 
-/** Tick the units and artillery cards to deploy for a scenario, with the totals kept as you go. */
+/** Tick the units and artillery cards to deploy for a scenario, with the totals kept as you go. Tap a card to open it. */
 export function DeploymentPicker({ force, pick, onChange }: { force: ForceList; pick: DeploymentPick; onChange: (pick: DeploymentPick) => void }) {
-  const row = 'min-h-touch flex items-center gap-3 px-2 py-1.5 border-b border-line cursor-pointer'
+  const cards = useOpenCards()
+  const tick = (on: boolean, label: string, onToggle: () => void) => (
+    <label className="min-h-touch min-w-touch grid place-items-center shrink-0 cursor-pointer">
+      <input type="checkbox" checked={on} onChange={onToggle} aria-label={label} className="size-5 accent-[var(--color-active)]" />
+    </label>
+  )
   return (
     <div className="flex flex-col gap-2">
       <DeploymentTotals force={force} pick={pick} />
-      <ul className="m-0 p-0 list-none bg-surface border border-line">
+      <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
         {force.units.map(u => {
           const on = pick.unitIds.includes(u.id)
           return (
-            <li key={u.id}>
-              <label className={cn(row, on && 'bg-surface-raised')}>
-                <input type="checkbox" checked={on} onChange={() => onChange({ ...pick, unitIds: toggled(pick.unitIds, u.id) })} className="size-5 accent-[var(--color-active)]" />
-                <span className="flex-1 min-w-0 flex flex-col">
-                  <span className="font-label font-bold truncate">{u.name}</span>
-                  <span className="text-xs text-text-secondary">{TYPE_NAMES[u.type]} · Skill {u.skill}</span>
-                </span>
-                <span className="font-mono font-bold text-active">{unitPv(u)}</span>
-              </label>
+            <li key={u.id} className={cn('flex items-start gap-1', !on && 'opacity-70')}>
+              {tick(on, `Deploy ${u.name}`, () => onChange({ ...pick, unitIds: toggled(pick.unitIds, u.id) }))}
+              <div className="flex-1 min-w-0"><UnitCard unit={u} open={cards.isOpen(u.id)} onToggle={() => cards.toggle(u.id)} /></div>
             </li>
           )
         })}
         {force.artillery.map(a => {
           const on = pick.artilleryIds.includes(a.id)
           return (
-            <li key={a.id}>
-              <label className={cn(row, on && 'bg-surface-raised')}>
-                <input type="checkbox" checked={on} onChange={() => onChange({ ...pick, artilleryIds: toggled(pick.artilleryIds, a.id) })} className="size-5 accent-[var(--color-active)]" />
-                <span className="flex-1 min-w-0 font-label font-bold truncate">{ARTILLERY[a.kind].name}</span>
-                <span className="font-mono font-bold text-active">{ARTILLERY[a.kind].pv}</span>
-              </label>
+            <li key={a.id} className={cn('flex items-start gap-1', !on && 'opacity-70')}>
+              {tick(on, `Deploy ${ARTILLERY[a.kind].name}`, () => onChange({ ...pick, artilleryIds: toggled(pick.artilleryIds, a.id) }))}
+              <div className="flex-1 min-w-0"><ArtilleryLine artillery={a} /></div>
             </li>
           )
         })}
-        {force.units.length + force.artillery.length === 0 && <li className="p-3 text-sm text-text-secondary">This force has no units yet.</li>}
+        {force.units.length + force.artillery.length === 0 && <li className="p-3 text-sm text-text-secondary bg-surface border border-line">This force has no units yet.</li>}
       </ul>
     </div>
   )
