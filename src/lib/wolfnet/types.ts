@@ -55,6 +55,8 @@ export interface WnForce {
   units: WnUnit[]
   artillery: WnArtillery[]
   deployments: WnDeployment[]
+  /** A one-off force: a single 250 PV list for one-off games, deployed whole. Missing on older forces (350 PV). */
+  oneOff?: boolean
   createdAt: string
   updatedAt: string
 }

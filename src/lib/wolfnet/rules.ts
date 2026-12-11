@@ -60,6 +60,11 @@ export function forcePv(units: WnUnit[], artillery: WnArtillery[]): number {
   return units.reduce((sum, u) => sum + unitPv(u), 0) + artilleryPv(artillery)
 }
 
+/** A force's PV and unit limits. A one-off force is a single 250 PV list, deployed whole, so it takes the scenario's. */
+export function forceLimits(force: Pick<WnForce, 'oneOff'>): { pv: number; units: number } {
+  return force.oneOff ? { pv: SCENARIO_PV, units: MAX_DEPLOYED_UNITS } : { pv: FORCE_PV, units: MAX_FORCE_UNITS }
+}
+
 /** A force unit from a unit-list entry, at Skill 4. */
 export function unitFromListEntry(entry: UnitListEntry, id: string): WnUnit {
   return {
@@ -163,8 +168,13 @@ export function checkForce(force: WnForce, list?: ListContext): ForceCheck {
   const { units, artillery } = force
 
   const pv = forcePv(units, artillery)
-  if (pv > FORCE_PV) problems.push(`${pv} PV is over the ${FORCE_PV} PV force limit.`)
-  if (units.length > MAX_FORCE_UNITS) problems.push(`${units.length} units: no more than ${MAX_FORCE_UNITS} per force (artillery cards don't count).`)
+  const limits = forceLimits(force)
+  if (pv > limits.pv) problems.push(`${pv} PV is over the ${limits.pv} PV ${force.oneOff ? 'one-off' : 'force'} limit.`)
+  if (units.length > limits.units) problems.push(`${units.length} units: no more than ${limits.units} per ${force.oneOff ? 'one-off list' : 'force'} (artillery cards don't count).`)
+  if (force.oneOff) {
+    const protos = units.filter(u => u.type === 'PM').length
+    if (protos > 0 && protos !== PROTOMECH_POINT) problems.push(`${protos} ProtoMechs: they deploy as a full Point of ${PROTOMECH_POINT} or not at all.`)
+  }
   for (const limit of TYPE_LIMITS) {
     const count = units.filter(u => limit.types.includes(u.type)).length
     if (count > limit.max) problems.push(`${count} ${limit.label}: no more than ${limit.max}.`)

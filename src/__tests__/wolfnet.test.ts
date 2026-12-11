@@ -1,4 +1,4 @@
-import { checkDeployment, checkForce, forcePv, importedUnits, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
+import { checkDeployment, checkForce, forceLimits, forcePv, importedUnits, marginOfVictory, pvAtSkill, sideStanding, unitFromListEntry } from '@/lib/wolfnet/rules'
 import { newMatchCode, normalizeMatchCode } from '@/lib/wolfnet/codes'
 import { SCENARIOS, TABLE, placements, rollScenario, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/scenarios'
 import { publicSide } from '@/lib/wolfnet/sync'
@@ -46,6 +46,23 @@ describe('Force construction', () => {
     const f = force([unit({ pv: 340 })], { artillery: [{ id: 'a', kind: 'sniper' }, { id: 'b', kind: 'thumper' }] })
     expect(forcePv(f.units, f.artillery)).toBe(353)
     expect(checkForce(f).problems).toContainEqual(expect.stringContaining('350 PV'))
+  })
+
+  it('holds a one-off force to 250 PV, 10 units and a full ProtoMech Point', () => {
+    const big = force([unit({ pv: 240 }), unit({ id: 'Atlas AS7-K', model: 'AS7-K', pv: 20 })], { oneOff: true })
+    expect(forceLimits(big)).toEqual({ pv: 250, units: 10 })
+    expect(checkForce(big).problems).toContainEqual(expect.stringContaining('260 PV is over the 250 PV one-off limit'))
+    expect(checkForce({ ...big, oneOff: undefined }).problems).toEqual([])
+    const many = Array.from({ length: 11 }, (_, i) => unit({ id: `Foot ${i}`, chassis: `Foot ${i}`, type: 'CI', pv: 7 }))
+    expect(checkForce(force(many, { oneOff: true })).problems).toContainEqual(expect.stringContaining('no more than 10 per one-off list'))
+    const protos = [1, 2, 3].map(i => unit({ id: `Proto ${i}`, chassis: `Proto ${i}`, type: 'PM', pv: 7 }))
+    expect(checkForce(force(protos, { oneOff: true })).problems).toContainEqual(expect.stringContaining('full Point of 5'))
+  })
+
+  it('creates one-off forces in the store', () => {
+    const forceId = useWolfnetStore.getState().createForce('Raiders', true)
+    expect(useWolfnetStore.getState().forces.find(f => f.id === forceId)).toMatchObject({ name: 'Raiders', oneOff: true, deployments: [] })
+    expect(useWolfnetStore.getState().forces.find(f => f.id === useWolfnetStore.getState().createForce())?.oneOff).toBeUndefined()
   })
 
   it('limits units sharing a chassis and repeated variants', () => {

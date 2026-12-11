@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { ERAS } from '@/lib/unit-list/convert'
 import {
-  ARTILLERY, FORCE_PV, GENERAL_LISTS, MAX_FORCE_UNITS, SKILL_BOUNDS, TYPE_LIMITS, TYPE_NAMES, checkDeployment, checkForce,
-  defaultGeneralList, forcePv, importedUnits, playableFactions, unitPv,
+  ARTILLERY, GENERAL_LISTS, SKILL_BOUNDS, TYPE_LIMITS, TYPE_NAMES, checkDeployment, checkForce,
+  defaultGeneralList, forceLimits, forcePv, importedUnits, playableFactions, unitPv,
 } from '@/lib/wolfnet/rules'
 import type { ListContext } from '@/lib/wolfnet/rules'
 import { importForce } from '@/lib/unit-list/import-force'
@@ -22,7 +22,10 @@ import { cn } from '@/lib/utils'
 
 const stepper = 'w-touch h-touch border border-line font-display font-bold text-lg disabled:opacity-40'
 
-/** Build and check a Wolfnet 350 force, and save the 250 PV deployments to take into scenarios. */
+/**
+ * Build and check a Wolfnet 350 force, and save the 250 PV deployments to take into scenarios; or a 250 PV one-off
+ * force, which is deployed whole and has no deployments.
+ */
 export function ForceEditor({ force }: { force: WnForce }) {
   const router = useRouter()
   const store = useWolfnetStore()
@@ -32,6 +35,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
 
   const check = useMemo(() => checkForce(force, list ?? undefined), [force, list])
   const pv = forcePv(force.units, force.artillery)
+  const limits = forceLimits(force)
   const factions = useMemo(() => playableFactions(list?.factions ?? []), [list])
   const groups = [...new Set(factions.map(f => f.group))]
   const pickerFactions = list
@@ -45,16 +49,17 @@ export function ForceEditor({ force }: { force: WnForce }) {
 
   return (
     <>
-      <FileHeader label="Wolfnet 350 · Force" title={force.name || 'New force'}
+      <FileHeader label={force.oneOff ? 'Wolfnet 350 · One-off force' : 'Wolfnet 350 · Force'} title={force.name || (force.oneOff ? 'New one-off force' : 'New force')}
         summary={force.faction && force.era !== null ? `${force.faction} · ${ERAS[force.era].name}` : 'Choose an era and faction, then add units.'}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
-          <span className={cn('font-mono font-bold text-lg', pv > FORCE_PV ? 'text-danger' : 'text-result')}>{pv}/{FORCE_PV} PV</span>
-          <span className={cn('font-mono font-bold text-lg', force.units.length > MAX_FORCE_UNITS ? 'text-danger' : 'text-result')}>{force.units.length}/{MAX_FORCE_UNITS} units</span>
-          {check.problems.length === 0 ? <StatusTag tone="keyword">Tournament legal</StatusTag> : <StatusTag tone="hurt">Not tournament legal</StatusTag>}
+          <span className={cn('font-mono font-bold text-lg', pv > limits.pv ? 'text-danger' : 'text-result')}>{pv}/{limits.pv} PV</span>
+          <span className={cn('font-mono font-bold text-lg', force.units.length > limits.units ? 'text-danger' : 'text-result')}>{force.units.length}/{limits.units} units</span>
+          {check.problems.length === 0 ? <StatusTag tone="keyword">{force.oneOff ? 'Legal' : 'Tournament legal'}</StatusTag> : <StatusTag tone="hurt">{force.oneOff ? 'Not legal' : 'Not tournament legal'}</StatusTag>}
         </div>
       </FileHeader>
       <PageBody>
         <Section title="Force">
+          {force.oneOff && <p className="m-0 text-sm text-text-secondary">A one-off force is a single list of up to {limits.pv} PV and {limits.units} units for one-off games. You deploy all of it.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id="wn-force-name" label="Force name">
               <TextInput id="wn-force-name" value={force.name} onChange={name => store.updateForce(force.id, { name })} placeholder="e.g. Third Battle Group" />
@@ -98,7 +103,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
           </p>
         </Section>
 
-        <Section title="Units" aside={`${force.units.length} of ${MAX_FORCE_UNITS}`}>
+        <Section title="Units" aside={`${force.units.length} of ${limits.units}`}>
           {force.units.length > 0 && (
             <ul className="m-0 p-0 list-none bg-surface border border-line">
               {force.units.map(u => (
@@ -123,7 +128,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
             <div className="bg-surface border border-line p-3 flex flex-col gap-2">
               {/* Remounts when the faction or era changes, so its filters start from them. */}
               <UnitListPicker key={`${pickerFactions.join()}-${force.era}`} allTypes tapToAdd label="Add a unit from the unit list"
-                pvLeft={FORCE_PV - pv} preset={{ factions: pickerFactions, era: force.era ?? undefined }}
+                pvLeft={limits.pv - pv} preset={{ factions: pickerFactions, era: force.era ?? undefined }}
                 onPick={entry => store.addUnit(force.id, entry)}
                 aside={<button type="button" className="field-label text-text-secondary underline" onClick={() => setAdding(false)}>Done adding</button>} />
             </div>
@@ -152,12 +157,12 @@ export function ForceEditor({ force }: { force: WnForce }) {
           </div>
         </Section>
 
-        <Deployments force={force} />
+        {!force.oneOff && <Deployments force={force} />}
 
         <div className="pt-4 border-t border-line flex flex-wrap gap-2">
           {confirmDelete ? (
             <>
-              <span className="w-full text-sm">Delete {force.name || 'this force'} and its deployments from this device?</span>
+              <span className="w-full text-sm">Delete {force.name || 'this force'}{force.oneOff ? '' : ' and its deployments'} from this device?</span>
               <DossierButton variant="danger" onClick={() => { store.deleteForce(force.id); router.replace('/wolfnet') }}>Delete force</DossierButton>
               <DossierButton variant="secondary" onClick={() => setConfirmDelete(false)}>Keep it</DossierButton>
             </>

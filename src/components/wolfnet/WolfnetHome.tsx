@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { normalizeMatchCode } from '@/lib/wolfnet/codes'
 import { ERAS } from '@/lib/unit-list/convert'
-import { FORCE_PV, checkForce, forcePv } from '@/lib/wolfnet/rules'
+import { checkForce, forceLimits, forcePv } from '@/lib/wolfnet/rules'
 import { scenarioByNumber } from '@/lib/wolfnet/scenarios'
 import { useHydrated } from '@/lib/useHydrated'
 import { FileHeader, PageBody } from '@/components/dossier/FileHeader'
@@ -27,7 +27,7 @@ export function WolfnetHome() {
   return (
     <>
       <FileHeader label="Wolfnet 350 · Tournament" title="Forces and Matches"
-        summary="Build a 350 PV force, deploy 250 PV of it each scenario, and play your opponent live from two devices." />
+        summary="Build a 350 PV force and deploy 250 PV of it each scenario, or a 250 PV one-off force, and play your opponent live from two devices." />
       {hydrated && (
         <PageBody>
           {match && (
@@ -78,15 +78,19 @@ export function WolfnetHome() {
                   <span className="flex-1 min-w-[10rem] flex flex-col">
                     <span className="font-label font-bold text-[17px]">{f.name || 'Unnamed force'}</span>
                     <span className="text-xs text-text-secondary">
-                      {[f.faction, f.era !== null ? ERAS[f.era].name : null].filter(Boolean).join(' · ') || 'No faction or era yet'} · {f.units.length} units · {f.deployments.length} deployments
+                      {[f.faction, f.era !== null ? ERAS[f.era].name : null].filter(Boolean).join(' · ') || 'No faction or era yet'} · {f.units.length} units{f.oneOff ? '' : ` · ${f.deployments.length} deployments`}
                     </span>
                   </span>
-                  <span className="font-mono font-bold text-result">{pv}/{FORCE_PV}</span>
+                  {f.oneOff && <StatusTag tone="neutral">One-off</StatusTag>}
+                  <span className="font-mono font-bold text-result">{pv}/{forceLimits(f).pv}</span>
                   {legal ? <StatusTag tone="keyword">Legal</StatusTag> : <StatusTag tone="hurt">Not legal</StatusTag>}
                 </Link>
               )
             })}
-            <DossierButton variant="secondary" className="self-start" onClick={() => router.push(`/wolfnet/force/${createForce()}`)}>+ New force</DossierButton>
+            <div className="flex flex-wrap gap-2">
+              <DossierButton variant="secondary" onClick={() => router.push(`/wolfnet/force/${createForce()}`)}>+ New force (350 PV)</DossierButton>
+              <DossierButton variant="secondary" onClick={() => router.push(`/wolfnet/force/${createForce('', true)}`)}>+ New one-off force (250 PV)</DossierButton>
+            </div>
           </Section>
         </PageBody>
       )}
