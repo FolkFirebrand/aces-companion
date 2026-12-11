@@ -52,8 +52,6 @@ export function ForceEditor({ force }: { force: WnForce }) {
       <FileHeader label={force.oneOff ? 'Wolfnet 350 · One-off force' : 'Wolfnet 350 · Force'} title={force.name || (force.oneOff ? 'New one-off force' : 'New force')}
         summary={force.faction && force.era !== null ? `${force.faction} · ${ERAS[force.era].name}` : 'Choose an era and faction, then add units.'}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
-          <span className={cn('font-mono font-bold text-lg', pv > limits.pv ? 'text-danger' : 'text-result')}>{pv}/{limits.pv} PV</span>
-          <span className={cn('font-mono font-bold text-lg', force.units.length > limits.units ? 'text-danger' : 'text-result')}>{force.units.length}/{limits.units} units</span>
           {check.problems.length === 0 ? <StatusTag tone="keyword">{force.oneOff ? 'Legal' : 'Tournament legal'}</StatusTag> : <StatusTag tone="hurt">{force.oneOff ? 'Not legal' : 'Not tournament legal'}</StatusTag>}
         </div>
       </FileHeader>
@@ -103,7 +101,11 @@ export function ForceEditor({ force }: { force: WnForce }) {
           </p>
         </Section>
 
-        <Section title="Units" aside={`${force.units.length} of ${limits.units}`}>
+        <Section title="Units">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className={cn('font-mono font-bold text-lg', pv > limits.pv ? 'text-danger' : 'text-result')}>{pv}/{limits.pv} PV</span>
+            <span className={cn('font-mono font-bold text-lg', force.units.length > limits.units ? 'text-danger' : 'text-result')}>{force.units.length}/{limits.units} units</span>
+          </div>
           {force.units.length > 0 && (
             <ul className="m-0 p-0 list-none bg-surface border border-line">
               {force.units.map(u => (
