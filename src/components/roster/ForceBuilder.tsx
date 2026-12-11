@@ -71,6 +71,7 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
         emplacements={opposing}
         pvLeft={unlimited || limit === null ? undefined : unspent}
         onPick={entry => onAdd({ id: uuidv4(), ...unitFromEntry(entry) })}
+        countOf={entry => units.filter(u => u.unitListId === entry.id).length}
         aside={<UploadForceLink opposing={opposing} onNote={setNote} onUpload={uploaded => uploaded.forEach(u => onAdd({ ...u, id: uuidv4(), pilotId: null }))} />}
       />
       {note && <p role={note.ok ? 'status' : 'alert'} className={cn('m-0 text-sm', note.ok ? 'text-text-secondary' : 'text-danger')}>{note.text}</p>}

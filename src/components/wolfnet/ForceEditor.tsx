@@ -131,7 +131,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
               {/* Remounts when the faction or era changes, so its filters start from them. */}
               <UnitListPicker key={`${pickerFactions.join()}-${force.era}`} allTypes tapToAdd label="Add a unit from the unit list"
                 pvLeft={limits.pv - pv} preset={{ factions: pickerFactions, era: force.era ?? undefined }}
-                onPick={entry => store.addUnit(force.id, entry)}
+                onPick={entry => store.addUnit(force.id, entry)} countOf={entry => force.units.filter(u => u.unitListId === entry.id).length}
                 aside={<button type="button" className="field-label text-text-secondary underline" onClick={() => setAdding(false)}>Done adding</button>} />
             </div>
           )}
