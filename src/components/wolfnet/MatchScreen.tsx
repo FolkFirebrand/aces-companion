@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { hasPending, sideSummary, unitBattle } from '@/lib/battle'
@@ -46,7 +46,13 @@ export function MatchScreen() {
   const tablet = useMediaQuery('(min-width: 768px)')
   const { view: { open: openIds, phoneSide }, update, toggleCard, closeAll } =
     usePlayView<{ open: string[]; phoneSide: Side }>('wolfnet-play-view', match?.code ?? '', { open: [], phoneSide: 'me' })
-  const setPhoneSide = (side: Side) => update({ phoneSide: side })
+  const cardsRef = useRef<HTMLDivElement>(null)
+  // The tab bar sticks to the top; switching sides from deep in a list jumps to the top of the other list.
+  const setPhoneSide = (side: Side) => {
+    update({ phoneSide: side })
+    const cards = cardsRef.current
+    if (cards && cards.getBoundingClientRect().top < 45) cards.scrollIntoView({ block: 'start' })
+  }
   const [copied, setCopied] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [showScenario, setShowScenario] = useState(false)
@@ -173,21 +179,21 @@ export function MatchScreen() {
             <p className="m-0 text-[13px] text-result">Every opposing unit is destroyed: the game ends, and you add 1 objective point (to a maximum of {WIN_VP}).</p>
           )}
         </div>
-        {!tablet && playing && (
-          <div role="tablist" className="grid grid-cols-2">
-            {(['me', 'opponent'] as Side[]).map(side => (
-              <button key={side} type="button" role="tab" aria-selected={phoneSide === side} onClick={() => setPhoneSide(side)}
-                className={cn('h-11 font-label font-bold text-sm tracking-[1px] uppercase border-b-[3px]',
-                  phoneSide === side ? 'text-active border-active' : 'text-text-secondary border-transparent')}>
-                {side === 'me' ? `Your force · ${me.units.length}` : `Opponent · ${opponent?.units.length ?? 0}`}
-              </button>
-            ))}
-          </div>
-        )}
       </header>
+      {!tablet && playing && (
+        <div role="tablist" className="sticky top-0 z-20 grid grid-cols-2 bg-surface border-b border-line">
+          {(['me', 'opponent'] as Side[]).map(side => (
+            <button key={side} type="button" role="tab" aria-selected={phoneSide === side} onClick={() => setPhoneSide(side)}
+              className={cn('h-11 font-label font-bold text-sm tracking-[1px] uppercase border-b-[3px]',
+                phoneSide === side ? 'text-active border-active' : 'text-text-secondary border-transparent')}>
+              {side === 'me' ? `Your force · ${me.units.length}` : `Opponent · ${opponent?.units.length ?? 0}`}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!playing && <div className="max-w-4xl mx-auto px-3 py-3"><SetupPhase match={match} scenario={scenario} /></div>}
-      {playing && <div className={cn('mx-auto px-3 py-3 grid gap-4', tablet ? 'max-w-6xl grid-cols-2' : 'max-w-3xl')}>
+      {playing && <div ref={cardsRef} className={cn('mx-auto px-3 py-3 scroll-mt-[45px] grid gap-4', tablet ? 'max-w-6xl grid-cols-2' : 'max-w-3xl')}>
         {(tablet || phoneSide === 'me') && myColumn}
         {(tablet || phoneSide === 'opponent') && opponentColumn}
       </div>}
