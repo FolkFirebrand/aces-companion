@@ -88,8 +88,8 @@ export function WolfnetHome() {
               )
             })}
             <div className="flex flex-wrap gap-2">
-              <DossierButton variant="secondary" onClick={() => router.push(`/wolfnet/force/${createForce()}`)}>+ New force (350 PV)</DossierButton>
-              <DossierButton variant="secondary" onClick={() => router.push(`/wolfnet/force/${createForce('', true)}`)}>+ New one-off force (250 PV)</DossierButton>
+              <DossierButton variant="secondary" onClick={() => router.push(`/wolfnet/force/${createForce('', true)}`)}>+ One-off force</DossierButton>
+              <DossierButton variant="secondary" onClick={() => router.push(`/wolfnet/force/${createForce()}`)}>+ Tournament force</DossierButton>
             </div>
           </Section>
         </PageBody>
