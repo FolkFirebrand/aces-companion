@@ -1,7 +1,7 @@
 // Hands a device a short-lived Ably pass for one Wolfnet match's channel. The Ably key stays here on the server
 // (ABLY_API_KEY); without it, live matches fall back to tabs in one browser.
 import type { NextRequest } from 'next/server'
-import Ably from 'ably'
+import { createHttpClient } from '@ably/pubsub-server'
 import { channelName } from '@/lib/wolfnet/sync'
 import { normalizeMatchCode } from '@/lib/wolfnet/codes'
 
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const clientId = request.nextUrl.searchParams.get('clientId') ?? ''
   if (!code || !/^[\w-]{1,64}$/.test(clientId)) return Response.json({ error: 'Bad match code or player.' }, { status: 400 })
 
-  const tokenRequest = await new Ably.Rest({ key }).auth.createTokenRequest({
+  const tokenRequest = await createHttpClient({ key }).auth.createTokenRequest({
     clientId,
     ttl: FOUR_HOURS,
     capability: { [channelName(code)]: ['publish', 'subscribe', 'presence', 'history'] },

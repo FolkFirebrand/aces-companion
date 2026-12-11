@@ -69,8 +69,9 @@ function openLocalLink(code: string, playerId: string, handlers: LinkHandlers, o
 }
 
 async function openAblyLink(code: string, playerId: string, handlers: LinkHandlers): Promise<MatchLink> {
-  const Ably = await import('ably')
-  const client = new Ably.Realtime({
+  // Ably refuses the old `ably` package on accounts billed by monthly active users; devices use pubsub-device.
+  const { createClient } = await import('@ably/pubsub-device')
+  const client = createClient({
     clientId: playerId,
     authCallback: (_params, callback) => {
       fetch(tokenUrl(code, playerId))
