@@ -19,7 +19,7 @@ export function UnitCard({ unit, open, onToggle }: { unit: WnUnit; open: boolean
   const pv = unitPv(unit)
   return (
     <BattleCard actions={NO_ACTIONS} unit={cardUnit(unit)} record={unitBattle(undefined, unit.id)} pilotName={`${pv} PV`} skill={unit.skill} pv={pv}
-      open={open} onToggle={onToggle} readOnly closedStats />
+      open={open} onToggle={onToggle} readOnly />
   )
 }
 

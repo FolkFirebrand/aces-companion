@@ -268,7 +268,7 @@ function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, o
         const command = headhunter && side.commandUnitIds.includes(c.unit.id)
         return (
           <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={`${c.pv} PV`} skill={c.skill}
-            open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={!mine} closedStats
+            open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={!mine}
             tags={command ? ['Command Unit'] : []}
             toggles={headhunter && onToggleCommand ? [{ label: 'Command Unit', pressed: command, onToggle: () => onToggleCommand(c.unit.id) }] : []} />
         )
