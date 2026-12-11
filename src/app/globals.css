@@ -28,6 +28,13 @@
   --spacing-touch: 44px;
   --spacing-button-primary: 52px;
   --spacing-tabbar: 56px;
+
+  /* A unit-list row lighting up when its + adds it to the force. */
+  --animate-add-flash: add-flash 700ms ease-out;
+  @keyframes add-flash {
+    from { background-color: color-mix(in srgb, var(--color-active) 35%, transparent); }
+    to { background-color: transparent; }
+  }
 }
 
 @theme inline {

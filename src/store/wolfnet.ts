@@ -13,9 +13,10 @@ import type { MatchMessage } from '@/lib/wolfnet/sync'
 
 const now = () => new Date().toISOString()
 
-function blankForce(name: string): WnForce {
+function blankForce(name: string, oneOff: boolean): WnForce {
   return {
     id: uuidv4(), name, era: null, faction: null, generalList: null, units: [], artillery: [], deployments: [],
+    ...(oneOff ? { oneOff } : {}),
     createdAt: now(), updatedAt: now(),
   }
 }
@@ -37,7 +38,8 @@ interface WolfnetState {
   match: WnMatch | null
 
   setPlayerName: (name: string) => void
-  createForce: (name?: string) => string
+  /** A 350 PV tournament force, or a 250 PV one-off force. Returns its id. */
+  createForce: (name?: string, oneOff?: boolean) => string
   updateForce: (forceId: string, change: Partial<Pick<WnForce, 'name' | 'era' | 'faction' | 'generalList'>>) => void
   deleteForce: (forceId: string) => void
   addUnit: (forceId: string, entry: UnitListEntry) => void
@@ -132,8 +134,8 @@ export const useWolfnetStore = create<WolfnetState>()(
 
       setPlayerName: playerName => set(s => ({ playerName, ...withMe(s.match, () => ({ playerName })) })),
 
-      createForce: (name = '') => {
-        const force = blankForce(name)
+      createForce: (name = '', oneOff = false) => {
+        const force = blankForce(name, oneOff)
         set(s => ({ forces: [...s.forces, force] }))
         return force.id
       },

@@ -72,9 +72,10 @@ export type PickerPreset = Partial<Pick<Filters, 'factions' | 'era'>>
  * Search MegaMek's unit list (ADR 0005) and pick a unit. `pvLeft` adds a hint in setup; with `tapToAdd`, tapping a
  * result opens its full stats and its + button picks it; `aside` sits right of the Filters button. `allTypes` adds
  * IndustrialMechs and ProtoMechs, which Aces forces can't include; `emplacements` adds the emplacements an Opposing
- * Force may field; `preset` sets filters to start with.
+ * Force may field; `preset` sets filters to start with. `countOf` gives how many of an entry the force holds, shown
+ * as ×N beside its + button; a tapped + also flashes its row.
  */
-export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Search the unit list', tapToAdd = false, aside, allTypes = false, emplacements = false, preset }: {
+export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Search the unit list', tapToAdd = false, aside, allTypes = false, emplacements = false, preset, countOf }: {
   onPick: (entry: UnitListEntry) => void
   initialText?: string
   pvLeft?: number
@@ -84,6 +85,7 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
   allTypes?: boolean
   emplacements?: boolean
   preset?: PickerPreset
+  countOf?: (entry: UnitListEntry) => number
 }) {
   const [units, setUnits] = useState<UnitListEntry[] | null>(null)
   const [factions, setFactions] = useState<UnitListFaction[]>([])
@@ -93,6 +95,13 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
   const [showFilters, setShowFilters] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [sort, setSort] = useState<UnitListSort>('name')
+  // The last row added: n bumps on every tap so the flash restarts even on the same row.
+  const [added, setAdded] = useState<{ id: string; name: string; n: number } | null>(null)
+
+  function add(entry: UnitListEntry) {
+    onPick(entry)
+    setAdded(a => ({ id: entry.id, name: unitListName(entry), n: (a?.n ?? 0) + 1 }))
+  }
 
   useEffect(() => {
     let live = true
@@ -330,14 +339,17 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
               )
             }
             const open = openId === e.id
+            const count = countOf?.(e) ?? 0
             return (
-              <li key={e.id} className={cn('border-b border-line', open && 'bg-surface')}>
-                <div className="flex items-center gap-2">
+              <li key={e.id} className={cn('relative border-b border-line', open && 'bg-surface')}>
+                {added?.id === e.id && <span key={added.n} aria-hidden="true" className="absolute inset-0 pointer-events-none animate-add-flash" />}
+                <div className="relative flex items-center gap-2">
                   <button type="button" aria-expanded={open} aria-controls={`unit-list-card-${e.id}`} onClick={() => setOpenId(open ? null : e.id)}
                     className={cn('flex-1 min-w-0 min-h-touch flex items-center gap-3 py-2 text-left', !open && 'hover:bg-ground')}>
                     {summary}
                   </button>
-                  <button type="button" onClick={() => onPick(e)} aria-label={`Add ${unitListName(e)}`}
+                  {count > 0 && <span className="font-mono font-bold text-sm text-active" aria-label={`${count} in force`}>×{count}</span>}
+                  <button type="button" onClick={() => add(e)} aria-label={`Add ${unitListName(e)}`}
                     className="w-touch h-touch shrink-0 flex items-center justify-center border border-active text-active font-label font-bold text-lg hover:bg-active hover:text-on-active">
                     +
                   </button>
@@ -348,6 +360,7 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
           })}
         </ul>
       )}
+      {tapToAdd && <span role="status" className="sr-only">{added ? `${added.name} added.` : ''}</span>}
       {tapToAdd && results.length > 0 && <p className="m-0 text-[13px] text-text-secondary">Tap a unit to see its full stats. Tap + to add it to your force; tap + again to add another.</p>}
       {matches.length > LIMIT && <p className="m-0 text-[13px] text-text-secondary">Showing the first {LIMIT}. Narrow the search or add a filter.</p>}
     </div>

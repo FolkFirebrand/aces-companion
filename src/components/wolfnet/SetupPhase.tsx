@@ -6,7 +6,7 @@ import {
   piecesPlaced, sideSetup, terrainOrder, terrainRoll, type TerrainCategory, type Who,
 } from '@/lib/wolfnet/setup'
 import { placements, type Scenario } from '@/lib/wolfnet/scenarios'
-import { FORCE_PV } from '@/lib/wolfnet/rules'
+import { FORCE_PV, SCENARIO_PV } from '@/lib/wolfnet/rules'
 import type { SideColor, WnMatch } from '@/lib/wolfnet/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { Select } from '@/components/sortie/fields'
@@ -93,7 +93,7 @@ export function SetupPhase({ match, scenario }: { match: WnMatch; scenario: Scen
       <Step n={2} title={`${theirName}'s force list`} done={!!match.opponent?.forceList}>
         <p className="m-0 text-sm">Read your opponent&apos;s whole force: tap a unit to open its card. They can read yours the same way.</p>
         {match.opponent?.forceList
-          ? <ForceListView units={match.opponent.forceList.units} artillery={match.opponent.forceList.artillery} limit={FORCE_PV} />
+          ? <ForceListView units={match.opponent.forceList.units} artillery={match.opponent.forceList.artillery} limit={match.oneOff ? SCENARIO_PV : FORCE_PV} />
           : <p className="m-0 text-sm text-text-secondary">{match.opponent ? `${theirName}'s app hasn't sent a force list. Swap lists by hand.` : 'Waiting for your opponent to join.'}</p>}
       </Step>
 

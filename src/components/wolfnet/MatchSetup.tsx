@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { newMatchCode } from '@/lib/wolfnet/codes'
 import { SCENARIOS, rollScenario } from '@/lib/wolfnet/scenarios'
-import { FORCE_PV, forcePv } from '@/lib/wolfnet/rules'
+import { forceLimits, forcePv } from '@/lib/wolfnet/rules'
 import type { MatchRole } from '@/lib/wolfnet/types'
 import { FileHeader, PageBody } from '@/components/dossier/FileHeader'
 import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierButton'
@@ -27,7 +27,7 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
   const force = forces.find(f => f.id === forceId)
   const [scenario, setScenario] = useState<number | null>(null)
   const [includeBeta, setIncludeBeta] = useState(false)
-  const [oneOff, setOneOff] = useState(false)
+  const [oneOff, setOneOff] = useState(!!forces[0]?.oneOff)
   const [expanded, setExpanded] = useState<number | null>(null)
 
   const host = role === 'host'
@@ -36,6 +36,12 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
   function chooseScenario(number: number) {
     setExpanded(scenario === number && expanded === number ? null : number)
     setScenario(number)
+  }
+
+  // A one-off force is made for one-off games, so picking one ticks the box; it can still be unticked.
+  function chooseForce(id: string) {
+    setForceId(id)
+    if (forces.find(f => f.id === id)?.oneOff) setOneOff(true)
   }
 
   function start() {
@@ -109,8 +115,8 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
           ) : (
             <>
               <Field id="wn-setup-force" label="Force">
-                <Select id="wn-setup-force" value={forceId} onChange={setForceId}>
-                  {forces.map(f => <option key={f.id} value={f.id}>{f.name || 'Unnamed force'}</option>)}
+                <Select id="wn-setup-force" value={forceId} onChange={chooseForce}>
+                  {forces.map(f => <option key={f.id} value={f.id}>{f.name || 'Unnamed force'}{f.oneOff ? ' (one-off, 250 PV)' : ''}</option>)}
                 </Select>
               </Field>
               {force && (host && oneOff ? (
@@ -120,7 +126,7 @@ export function MatchSetup({ role, code }: { role: MatchRole; code?: string }) {
                 </>
               ) : (
                 <p className="m-0 text-sm text-text-secondary">
-                  {force.units.length} unit{force.units.length === 1 ? '' : 's'} · {forcePv(force.units, force.artillery)}/{FORCE_PV} PV.
+                  {force.units.length} unit{force.units.length === 1 ? '' : 's'} · {forcePv(force.units, force.artillery)}/{forceLimits(force).pv} PV.
                   {' '}{host
                     ? 'In setup you swap force lists with your opponent, then pick the 250 PV you deploy in secret.'
                     : 'In setup you swap force lists with your opponent. In a tournament match you then pick the 250 PV you deploy in secret; in a one-off game you deploy the whole list.'}
