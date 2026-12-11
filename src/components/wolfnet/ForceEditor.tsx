@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { ERAS } from '@/lib/unit-list/convert'
 import {
-  ARTILLERY, GENERAL_LISTS, SKILL_BOUNDS, TYPE_LIMITS, TYPE_NAMES, checkDeployment, checkForce,
-  defaultGeneralList, forceLimits, forcePv, importedUnits, playableFactions, unitPv,
+  ARTILLERY, GENERAL_LISTS, SKILL_BOUNDS, TYPE_LIMITS, checkDeployment, checkForce,
+  defaultGeneralList, forceLimits, forcePv, importedUnits, playableFactions,
 } from '@/lib/wolfnet/rules'
 import type { ListContext } from '@/lib/wolfnet/rules'
 import { importForce } from '@/lib/unit-list/import-force'
@@ -17,6 +17,7 @@ import { StatusTag } from '@/components/dossier/StatusTag'
 import { Field, Section, Select, TextInput } from '@/components/sortie/fields'
 import { UnitListPicker } from '@/components/roster/UnitListPicker'
 import { DeploymentPicker, type DeploymentPick } from './DeploymentPicker'
+import { UnitCard, useOpenCards } from './UnitCards'
 import { useListContext } from './useListContext'
 import { cn } from '@/lib/utils'
 
@@ -32,6 +33,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
   const list = useListContext()
   const [adding, setAdding] = useState(force.units.length === 0)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const cards = useOpenCards()
 
   const check = useMemo(() => checkForce(force, list ?? undefined), [force, list])
   const pv = forcePv(force.units, force.artillery)
@@ -107,21 +109,19 @@ export function ForceEditor({ force }: { force: WnForce }) {
             <span className={cn('font-mono font-bold text-lg', force.units.length > limits.units ? 'text-danger' : 'text-result')}>{force.units.length}/{limits.units} units</span>
           </div>
           {force.units.length > 0 && (
-            <ul className="m-0 p-0 list-none bg-surface border border-line">
+            <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
               {force.units.map(u => (
-                <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2 border-b border-line">
-                  <span className="flex-1 min-w-[10rem] flex flex-col">
-                    <span className="font-label font-bold">{u.name}</span>
-                    <span className="text-xs text-text-secondary">{TYPE_NAMES[u.type]} · Size {u.size} · {u.basePv} PV at Skill 4{u.rules && u.rules !== 'Introductory' ? ` · ${u.rules}` : ''}</span>
-                  </span>
-                  <span className="flex items-center gap-1" role="group" aria-label={`Skill of ${u.name}`}>
-                    <button type="button" className={stepper} aria-label="Better Skill" disabled={u.skill <= SKILL_BOUNDS.min} onClick={() => store.setUnitSkill(force.id, u.id, u.skill - 1)}>−</button>
-                    <span className="w-14 text-center font-label text-xs text-text-secondary">SKILL<br /><span className="font-mono font-bold text-base text-text-primary">{u.skill}</span></span>
-                    <button type="button" className={stepper} aria-label="Worse Skill" disabled={u.skill >= SKILL_BOUNDS.max} onClick={() => store.setUnitSkill(force.id, u.id, u.skill + 1)}>+</button>
-                  </span>
-                  <span className="w-12 text-right font-mono font-bold text-lg text-active">{unitPv(u)}</span>
-                  <button type="button" aria-label={`Remove ${u.name}`} onClick={() => store.removeUnit(force.id, u.id)}
-                    className="w-touch h-touch text-danger font-bold">✕</button>
+                <li key={u.id} className="flex flex-col sm:flex-row sm:items-start gap-1">
+                  <div className="flex-1 min-w-0"><UnitCard unit={u} open={cards.isOpen(u.id)} onToggle={() => cards.toggle(u.id)} /></div>
+                  <div className="flex items-center justify-end gap-1">
+                    <span className="flex items-center gap-1" role="group" aria-label={`Skill of ${u.name}`}>
+                      <button type="button" className={stepper} aria-label="Better Skill" disabled={u.skill <= SKILL_BOUNDS.min} onClick={() => store.setUnitSkill(force.id, u.id, u.skill - 1)}>−</button>
+                      <span className="w-14 text-center font-label text-xs text-text-secondary">SKILL<br /><span className="font-mono font-bold text-base text-text-primary">{u.skill}</span></span>
+                      <button type="button" className={stepper} aria-label="Worse Skill" disabled={u.skill >= SKILL_BOUNDS.max} onClick={() => store.setUnitSkill(force.id, u.id, u.skill + 1)}>+</button>
+                    </span>
+                    <button type="button" aria-label={`Remove ${u.name}`} onClick={() => store.removeUnit(force.id, u.id)}
+                      className="w-touch h-touch text-danger font-bold">✕</button>
+                  </div>
                 </li>
               ))}
             </ul>
