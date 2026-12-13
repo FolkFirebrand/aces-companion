@@ -236,7 +236,7 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
         </span>
         <span className={cn('flex flex-wrap items-center gap-1.5 text-xs', headerBar ? 'text-on-active' : 'text-text-secondary')}>
           <span>
-            {pilotName && `${pilotName} · `}Sk {skill}
+            {pilotName && `${pilotName} · `}Sk {skill} · SZ {unit.size}
             {/* Movement, damage and OV on the closed card; the open card has them in the stat row. */}
             {!open && !!unit.move?.length && (
               <> · <span className={cn(committedReadout.move !== committedReadout.baseMove && 'text-danger')}>MV {committedReadout.move}</span></>
