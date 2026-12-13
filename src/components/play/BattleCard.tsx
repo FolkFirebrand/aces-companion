@@ -239,13 +239,13 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
             {pilotName && `${pilotName} · `}Sk {skill}
             {/* Movement, damage and OV on the closed card; the open card has them in the stat row. */}
             {!open && !!unit.move?.length && (
-              <> · <span className={cn(readout.move !== readout.baseMove && 'text-danger')}>MV {readout.move}</span></>
+              <> · <span className={cn(committedReadout.move !== committedReadout.baseMove && 'text-danger')}>MV {committedReadout.move}</span></>
             )}
             {!open && !readout.missingStats && (
               <>
                 {' · '}
                 <span className={cn(readout.damage.some((d, i) => d.text !== committedReadout.damage[i].text) && 'text-danger')}>
-                  DMG {readout.damage.map(d => d.text).join('/')}
+                  DMG {committedReadout.damage.map(d => d.text).join('/')}
                 </span>
                 {' · '}OV {unit.overheat ?? 0}
               </>
@@ -300,22 +300,23 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
             <div className="px-2 pt-1.5 pb-2 flex flex-col gap-1.5">
               <div className="grid grid-cols-7 gap-[3px] text-center"
                 title={`To-hit is Skill + range${mech ? ' + heat + fire control' : vehicle ? ' + fire control' : ''}. Add the target's TMM and terrain at the table.`}>
+                {/* Committed values: pending crits and heat change them only on Apply; a dashed border marks a value about to change. */}
                 {[
-                  ['MV', readout.move, committedReadout.move, readout.move !== readout.baseMove ? readout.baseMove : null],
-                  ['SPR', readout.sprint, committedReadout.sprint, null],
+                  ['MV', committedReadout.move, readout.move, committedReadout.move !== committedReadout.baseMove ? committedReadout.baseMove : null],
+                  ['SPR', committedReadout.sprint, readout.sprint, null],
                   // An emplacement shows its card's TMM, with the immobile −4 under it.
-                  emplacement ? ['TMM', unit.tmm ?? 0, unit.tmm ?? 0, String(readout.tmm).replace('-', '−')] : ['TMM', readout.tmm ?? '–', committedReadout.tmm ?? '–', null],
+                  emplacement ? ['TMM', unit.tmm ?? 0, unit.tmm ?? 0, String(committedReadout.tmm).replace('-', '−')] : ['TMM', committedReadout.tmm ?? '–', readout.tmm ?? '–', null],
                   ['OV', unit.overheat ?? 0, unit.overheat ?? 0, null],
-                ].map(([label, value, committedValue, base]) => (
-                  <div key={String(label)} className={cn('bg-surface-deep border py-0.5 min-w-0', value !== committedValue ? 'border-dashed border-danger' : 'border-surface-raised')}>
+                ].map(([label, value, pendingValue, base]) => (
+                  <div key={String(label)} className={cn('bg-surface-deep border py-0.5 min-w-0', value !== pendingValue ? 'border-dashed border-danger' : 'border-surface-raised')}>
                     <div className="field-label text-[10px] tracking-[1px] text-text-secondary">{label}</div>
                     <div className="font-label font-bold text-[15px] leading-tight">{value}</div>
                     {base !== null && <div className="text-[10px] leading-tight text-text-secondary">({base})</div>}
                   </div>
                 ))}
-                {readout.damage.map((d, i) => (
+                {committedReadout.damage.map((d, i) => (
                   <div key={d.range} className={cn('bg-surface-deep border py-0.5 min-w-0',
-                    d.text !== committedReadout.damage[i].text || d.toHit !== committedReadout.damage[i].toHit ? 'border-dashed border-danger' : 'border-surface-raised')}>
+                    d.text !== readout.damage[i].text || d.toHit !== readout.damage[i].toHit ? 'border-dashed border-danger' : 'border-surface-raised')}>
                     <div className="field-label text-[10px] tracking-[1px] text-text-secondary">{d.range}</div>
                     <div className="font-label font-bold text-[15px] leading-tight whitespace-nowrap">
                       {d.text}<span className="sr-only">, to-hit</span><span className="text-xs text-result ml-0.5">{d.toHit}+</span>
