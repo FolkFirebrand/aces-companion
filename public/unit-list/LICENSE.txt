@@ -4,8 +4,9 @@ unit catalog as published by MekBay (https://db.mekbay.com/units.json).
 
 It is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0
 International (CC BY-NC-SA 4.0): https://creativecommons.org/licenses/by-nc-sa/4.0/
-Each unit's faction availability per era comes from MekBay's faction file
-(https://db.mekbay.com/factions.json), which publishes no license of its own (see the app's ADR 0008).
+For units found on the Master Unit List (https://masterunitlist.battletech.com), PV and faction availability
+per era come from there, as do the era and faction names (see the app's ADR 0012). The MUL
+publishes no license for this data; BattleTech is (C) Catalyst Game Labs / The Topps Company.
 
 The unit data is not covered by the app's GPL license. Use it only non-commercially, credit the
 MegaMek Team, and share anything derived from it under the same license.

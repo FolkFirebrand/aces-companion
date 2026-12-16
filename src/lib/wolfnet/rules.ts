@@ -1,8 +1,9 @@
 // Wolfnet 350 force construction, deployment and scoring (AS350 rules 3.0). Numbers follow the rules book; the
-// wording here is our own.
+// wording here is our own. Faction and era availability follow the current MUL, which has no General Lists or
+// Unique units (ADR 0012).
 import { cardReadout, unitBattle } from '@/lib/battle'
 import type { Unit } from '@/lib/types'
-import { ACES_UNIT_TYPES, ERAS, isAcesType, specialCode, unitListName } from '@/lib/unit-list/convert'
+import { ACES_UNIT_TYPES, eraById, isAcesType, isAvailable, specialCode, unitListName } from '@/lib/unit-list/convert'
 import type { ListTypeCode, UnitListEntry, UnitListFaction } from '@/lib/unit-list/convert'
 import type { ArtilleryKind, WnArtillery, WnDeployment, WnForce, WnMatchUnit, WnSide, WnUnit } from './types'
 
@@ -107,24 +108,6 @@ export function importedUnits(units: { nameAndVariant: string; unitListId?: stri
   return result
 }
 
-/** The General List the MUL usually adds for a faction's group; players confirm it beside the faction's name. */
-export function defaultGeneralList(group: string | undefined): string | null {
-  switch (group) {
-    case 'Inner Sphere': return 'Inner Sphere General'
-    case 'IS Clan': return 'IS Clan General'
-    case 'HW Clan': return 'HW Clan General'
-    case 'Periphery': return 'Periphery General'
-    default: return null
-  }
-}
-
-export const GENERAL_LISTS = ['Inner Sphere General', 'Periphery General', 'IS Clan General', 'HW Clan General'] as const
-
-/** Factions a force can be built from: the unit list's factions less the General Lists, Unique and Extinct. */
-export function playableFactions(factions: UnitListFaction[]): UnitListFaction[] {
-  return factions.filter(f => !(GENERAL_LISTS as readonly string[]).includes(f.name) && !['Unique', 'Extinct', 'Star League General'].includes(f.name))
-}
-
 export interface ForceCheck {
   /** Rules the force breaks: not tournament legal. */
   problems: string[]
@@ -135,14 +118,6 @@ export interface ForceCheck {
 export interface ListContext {
   entries: Map<string, UnitListEntry>
   factions: UnitListFaction[]
-}
-
-function factionIndex(factions: UnitListFaction[], name: string | null): number {
-  return name ? factions.findIndex(f => f.name === name) : -1
-}
-
-function availableTo(entry: UnitListEntry, faction: number, era: number | null): boolean {
-  return faction >= 0 && !!entry.factions?.some(([f, eras]) => f === faction && (era === null || (eras & (1 << era)) !== 0))
 }
 
 function jumpStrength(unit: Pick<WnUnit, 'specials'>): number {
@@ -210,26 +185,19 @@ export function checkForce(force: WnForce, list?: ListContext): ForceCheck {
     problems.push('A trailer or carriage must be deployed hitched to a unit with HTC, and the force has none.')
   }
 
-  if (force.era === null || !force.faction) problems.push('Choose an era and a faction for the force.')
+  if (!eraById(force.era) || !force.faction) problems.push('Choose an era and a faction for the force.')
 
+  // Availability is the MUL's, faction by faction (ADR 0012): a unit that's extinct has no faction in that era.
   if (list) {
-    const faction = factionIndex(list.factions, force.faction)
-    const general = factionIndex(list.factions, force.generalList)
-    const unique = factionIndex(list.factions, 'Unique')
-    const extinct = factionIndex(list.factions, 'Extinct')
+    const faction = force.faction ? list.factions.findIndex(f => f.name === force.faction) : -1
+    const era = eraById(force.era)
     const uncheckable: string[] = []
-    let uniques = 0
     for (const u of units) {
       const entry = list.entries.get(u.unitListId)
       if (!entry?.factions?.length) { uncheckable.push(u.name); continue }
-      if (unique >= 0 && entry.factions.some(([f]) => f === unique)) uniques++
-      if (force.era === null || faction < 0) continue
-      if (extinct >= 0 && availableTo(entry, extinct, force.era)) problems.push(`${u.name} is extinct in the ${ERAS[force.era].name} era.`)
-      else if (!availableTo(entry, faction, force.era) && !availableTo(entry, general, force.era)) {
-        problems.push(`${u.name} isn't available to ${force.faction}${force.generalList ? ` or the ${force.generalList} list` : ''} in the ${ERAS[force.era].name} era.`)
-      }
+      if (!era || faction < 0) continue
+      if (!isAvailable(entry, [faction], era.id)) problems.push(`${u.name} isn't available to ${force.faction} in the ${era.name} era.`)
     }
-    if (uniques > 1) problems.push(`${uniques} Unique units: a force may include only one.`)
     if (uncheckable.length) notes.push(`No faction data for ${uncheckable.join(', ')}: check them on the MUL by hand.`)
   }
 

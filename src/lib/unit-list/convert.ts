@@ -1,4 +1,5 @@
-// The unit list: MegaMek's generated unit catalog trimmed to what Aces uses (ADR 0005).
+// The unit list: MegaMek's generated unit catalog trimmed to what Aces uses (ADR 0005), with PV, eras and faction
+// availability from the Master Unit List (ADR 0012).
 // Only type imports here: the build script runs this file directly in Node.
 import type { Unit, UnitType } from '@/lib/types'
 
@@ -20,25 +21,40 @@ export function isAcesType(type: ListTypeCode): type is AcesTypeCode {
 /** A unit's rules level when it isn't Standard, as in MegaMek's catalog. */
 export type RulesLevel = 'Introductory' | 'Advanced' | 'Experimental' | 'Unofficial'
 
-/** BattleTech eras, named and dated as on Sarna (https://www.sarna.net/wiki/BattleTech_eras). */
+/**
+ * BattleTech eras as the Master Unit List names, dates and orders them (ADR 0012). `id` is the MUL's own era id,
+ * which is what forces save; the build stops if the MUL's eras stop matching this list.
+ */
 export const ERAS = [
-  { name: 'Age of War', from: 2005, to: 2570 },
-  { name: 'Star League', from: 2571, to: 2780 },
-  { name: 'Early Succession War', from: 2781, to: 2900 },
-  { name: 'Late Succession War - LosTech', from: 2901, to: 3019 },
-  { name: 'Late Succession War - Renaissance', from: 3020, to: 3049 },
-  { name: 'Clan Invasion', from: 3050, to: 3061 },
-  { name: 'Civil War', from: 3062, to: 3067 },
-  { name: 'Jihad', from: 3068, to: 3080 },
-  { name: 'Republic Age', from: 3081, to: 3130 },
-  { name: 'Dark Age', from: 3131, to: 3150 },
-  { name: 'ilClan', from: 3151, to: undefined },
+  { id: 1, name: 'Age of War', from: 2398, to: 2570 },
+  { id: 2, name: 'Star League', from: 2571, to: 2780 },
+  { id: 3, name: 'Early Succession War', from: 2781, to: 2900 },
+  { id: 11, name: 'Late Succession War – LosTech', from: 2901, to: 3019 },
+  { id: 12, name: 'Late Succession War – Renaissance', from: 3020, to: 3049 },
+  { id: 4, name: 'Clan Invasion', from: 3050, to: 3061 },
+  { id: 8, name: 'Civil War', from: 3062, to: 3067 },
+  { id: 5, name: 'Jihad', from: 3068, to: 3080 },
+  { id: 6, name: 'Early Republic', from: 3081, to: 3100 },
+  { id: 10, name: 'Late Republic', from: 3101, to: 3130 },
+  { id: 7, name: 'Dark Age', from: 3131, to: 3150 },
+  { id: 13, name: 'ilClan', from: 3151, to: 3153 },
 ] as const
+export type Era = (typeof ERAS)[number]
 
-// MekBay's era ids, as indexes into ERAS. MekBay splits the Republic Age into Early (15) and Late (254).
-const MEKBAY_ERAS: Record<string, number> = { 9: 0, 10: 1, 11: 2, 255: 3, 256: 4, 13: 5, 247: 6, 14: 7, 15: 8, 254: 8, 16: 9, 257: 10 }
+/** The era with this MUL id, if there is one. */
+export function eraById(id: number | null | undefined): Era | undefined {
+  return ERAS.find(e => e.id === id)
+}
 
-/** A faction a unit can be available to (ADR 0008). */
+/** The era's position in ERAS: its bit in a unit's availability masks. -1 if there's no such era. */
+function eraBit(id: number): number {
+  return ERAS.findIndex(e => e.id === id)
+}
+
+/** Groups factions are listed under, in the MUL's order. */
+export const FACTION_GROUPS = ['Inner Sphere', 'Clan', 'Periphery', 'Mercenary', 'Other'] as const
+
+/** A faction a unit can be available to, as the MUL names and groups it (ADR 0012). */
 export interface UnitListFaction {
   name: string
   group: string
@@ -66,10 +82,11 @@ export interface UnitListEntry {
   omni?: true
   /** MegaMek's unit icon: a path under mm-data's data/images/units/ (ADR 0006). */
   icon?: string
-  mulId?: number
+  /** The unit's id on the Master Unit List, when it's there (ADR 0012). */
+  mulId?: string
   /** The rules level, when it isn't Standard. */
   rules?: RulesLevel
-  /** Factions the unit is available to: each pair is an index into the file's factions and a bitmask of ERAS indexes. */
+  /** Factions the unit is available to: each pair is an index into the file's factions and a bitmask of ERAS positions. */
   factions?: [faction: number, eras: number][]
 }
 
@@ -81,43 +98,167 @@ export interface UnitListFile {
   /** The mm-data commit the unit icons are loaded from. */
   iconsCommit: string
   fetchedAt: string
-  factionsSource: string
-  /** The version of MekBay's faction file the availability comes from (ADR 0008). */
-  factionsVersion: string
+  mulSource: string
+  /** The version of the MUL data PV and availability come from (ADR 0012). */
+  mulVersion: string
   factions: UnitListFaction[]
   units: UnitListEntry[]
 }
 
-/** MekBay's faction file: each faction's units, by MUL id, per MekBay era id (ADR 0008). */
-export interface FactionCatalog {
-  version: number
-  factions: { id: number; name: string; group: string; eras: Record<string, number[]> }[]
+/** One unit in the MUL's own units file, under its short field names. */
+export interface MulUnit {
+  id: string
+  /** Chassis. */
+  n: string
+  /** Model; null when the chassis has only one. */
+  m: string | null
+  /** MUL unit type id. */
+  t: number
+  pv: number
 }
 
-/** The factions in the unit list, sorted by group then name; unit entries index into this order. */
-export function unitListFactions(catalog: FactionCatalog): UnitListFaction[] {
-  return sortedFactions(catalog).map(({ name, group }) => ({ name, group }))
+/** The MUL data the build reads, as saved in data/mul/ (ADR 0012). */
+export interface MulData {
+  version: string
+  units: MulUnit[]
+  /** `u` gives each unit's [era id, index into `d`] pairs; `d` holds shared lists of faction ids. */
+  availability: { d: number[][]; u: Record<string, [era: number, factions: number][]> }
+  eras: { id: number; name: string; ys: number; ds: number | null; ye: number | null; sort: number }[]
+  factions: { id: number; name: string }[]
+  /** Faction name → group, kept by hand from the MUL's factions page. */
+  groups: Record<string, string>
 }
 
-function sortedFactions(catalog: FactionCatalog): FactionCatalog['factions'] {
-  return [...catalog.factions].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))
+/** Problems with the MUL's eras and factions that would make the unit list wrong; none means the build may go on. */
+export function mulDataProblems(mul: MulData): string[] {
+  const problems: string[] = []
+  const eras = [...mul.eras].sort((a, b) => a.sort - b.sort).map(e => ({ id: e.id, name: e.name, from: e.ds ?? e.ys, to: e.ye }))
+  if (JSON.stringify(eras) !== JSON.stringify(ERAS)) problems.push(`The MUL's eras have changed; update ERAS in convert.ts to: ${JSON.stringify(eras)}`)
+  for (const f of mul.factions) {
+    const group = mul.groups[f.name]
+    if (!group) problems.push(`${f.name} has no group in data/mul/faction-groups.json.`)
+    else if (!(FACTION_GROUPS as readonly string[]).includes(group)) problems.push(`${f.name}'s group "${group}" isn't one of ${FACTION_GROUPS.join(', ')}.`)
+  }
+  return problems
 }
 
-/** Each MUL id's factions and the eras it is available to them, as stored on unit entries. */
-function availabilityByMulId(catalog: FactionCatalog): Map<number, [number, number][]> {
-  const byMulId = new Map<number, Map<number, number>>()
-  sortedFactions(catalog).forEach((faction, index) => {
-    for (const [eraId, mulIds] of Object.entries(faction.eras)) {
-      const era = MEKBAY_ERAS[eraId]
-      if (era === undefined) continue
-      for (const mulId of mulIds) {
-        const masks = byMulId.get(mulId) ?? new Map<number, number>()
-        masks.set(index, (masks.get(index) ?? 0) | (1 << era))
-        byMulId.set(mulId, masks)
+/** The MUL's factions ordered by group, then name; unit entries index into this order. */
+function sortedFactions(mul: MulData): MulData['factions'] {
+  const groupOrder = (f: MulData['factions'][number]) => (FACTION_GROUPS as readonly string[]).indexOf(mul.groups[f.name])
+  return [...mul.factions].sort((a, b) => groupOrder(a) - groupOrder(b) || a.name.localeCompare(b.name))
+}
+
+/** The factions in the unit list; unit entries index into this order. */
+export function unitListFactions(mul: MulData): UnitListFaction[] {
+  return sortedFactions(mul).map(f => ({ name: f.name, group: mul.groups[f.name] }))
+}
+
+/** Each MUL unit's factions and the eras it's available to them, as stored on unit entries. */
+function availabilityByMulId(mul: MulData): Map<string, [number, number][]> {
+  const factionIndex = new Map(sortedFactions(mul).map((f, i) => [f.id, i]))
+  const byMulId = new Map<string, [number, number][]>()
+  for (const [mulId, eras] of Object.entries(mul.availability.u)) {
+    const masks = new Map<number, number>()
+    for (const [eraId, list] of eras) {
+      const bit = eraBit(eraId)
+      if (bit < 0) continue
+      for (const factionId of mul.availability.d[list] ?? []) {
+        const index = factionIndex.get(factionId)
+        if (index !== undefined) masks.set(index, (masks.get(index) ?? 0) | (1 << bit))
       }
     }
-  })
-  return new Map([...byMulId].map(([mulId, masks]) => [mulId, [...masks].sort((a, b) => a[0] - b[0])]))
+    if (masks.size) byMulId.set(mulId, [...masks].sort((a, b) => a[0] - b[0]))
+  }
+  return byMulId
+}
+
+// MUL unit type ids for each unit-list type: Combat Vehicles include OmniVehicles (3).
+const MUL_TYPES: Record<ListTypeCode, number[]> = { BM: [1], BA: [2], CV: [3, 4], CI: [6], IM: [7], PM: [8], BD: [] }
+
+/** Names as the matcher compares them: case, accents, spacing and punctuation don't count. */
+function nameKey(text: string | null | undefined): string {
+  return (text ?? '').normalize('NFKD').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '')
+}
+
+/** A model without its nickname in quotes, e.g. UCU-F4r 'Hobbled Scarecrow' → UCU-F4r. */
+function withoutNickname(model: string | null): string {
+  return (model ?? '').replace(/\s*(?:'[^']*'|"[^"]*"|“[^”]*”)/g, '')
+}
+
+/**
+ * Where MegaMek and the MUL name the same unit differently, beyond what the match rules cover. Keyed by
+ * MegaMek's "chassis|model", each gives the MUL's "chassis|model" (model empty for none).
+ */
+export const MUL_ALIASES: Record<string, string> = {
+  'Banshee|BNC-3E (El Gaupo)': 'Banshee|BNC-3E (El Guapo)',
+  'Bandit Hovercraft|Mk 2': 'Bandit Hovercraft Mk. II|',
+  'Browning Mobile HQ|': 'Browning Mobile Headquarters|',
+  'Browning Mobile HQ|(Half Track)': 'Browning Mobile Headquarters|(Half-Track)',
+  'Gauss-Buster|MilitiaMech': 'Gauss-Buster|MillitiaMech',
+  'Sokar Urban Combat Unit|': 'Sokar Urban Combat Tank|',
+}
+
+/**
+ * Pairs unit-list entries with MUL units by name, in passes from strictest to loosest: the same chassis and
+ * model; chassis and model run together; an alias; models without nicknames; Battle Armor named with "Battle
+ * Armor", and ProtoMechs without "ProtoMech" or "Ultraheavy"; then a chassis the MUL lists without a model, when
+ * only one entry has that chassis. A pass only pairs an entry with a MUL unit no earlier pass took, and only when
+ * exactly one entry and one MUL unit want each other.
+ */
+export function matchMulUnits(entries: Pick<UnitListEntry, 'id' | 'chassis' | 'model' | 'type'>[], mulUnits: MulUnit[]): Map<string, MulUnit> {
+  type Entry = (typeof entries)[number]
+  const chassisCount = new Map<string, number>()
+  for (const e of entries) chassisCount.set(`${e.type}|${nameKey(e.chassis)}`, (chassisCount.get(`${e.type}|${nameKey(e.chassis)}`) ?? 0) + 1)
+  const passes: { mul: (u: MulUnit) => string | null; entry: (e: Entry) => string | null }[] = [
+    { mul: u => `${nameKey(u.n)}|${nameKey(u.m)}`, entry: e => `${nameKey(e.chassis)}|${nameKey(e.model)}` },
+    { mul: u => nameKey(`${u.n} ${u.m ?? ''}`), entry: e => nameKey(`${e.chassis} ${e.model}`) },
+    {
+      mul: u => `${nameKey(u.n)}|${nameKey(u.m)}`,
+      entry: e => {
+        const alias = MUL_ALIASES[`${e.chassis}|${e.model}`]
+        return alias ? alias.split('|').map(nameKey).join('|') : null
+      },
+    },
+    { mul: u => `${nameKey(u.n)}|${nameKey(withoutNickname(u.m))}`, entry: e => `${nameKey(e.chassis)}|${nameKey(withoutNickname(e.model))}` },
+    {
+      mul: u => `${nameKey(u.n)}|${nameKey(u.m)}`,
+      entry: e => {
+        if (e.type === 'BA' && !/battle armor/i.test(e.chassis)) return `${nameKey(`${e.chassis} Battle Armor`)}|${nameKey(e.model)}`
+        if (e.type === 'PM') return `${nameKey(e.chassis.replace(/\b(?:Ultraheavy|ProtoMech)\b/g, ''))}|${nameKey(e.model)}`
+        return null
+      },
+    },
+    {
+      mul: u => (u.m === null ? nameKey(u.n) : null),
+      entry: e => (chassisCount.get(`${e.type}|${nameKey(e.chassis)}`) === 1 ? nameKey(e.chassis) : null),
+    },
+  ]
+
+  const mulById = new Map(mulUnits.map(u => [u.id, u]))
+  const matched = new Map<string, MulUnit>()
+  const taken = new Set<string>()
+  for (const pass of passes) {
+    const mulByKey = new Map<string, MulUnit[]>()
+    for (const u of mulUnits) {
+      if (taken.has(u.id)) continue
+      const key = pass.mul(u)
+      if (key) mulByKey.set(key, [...(mulByKey.get(key) ?? []), u])
+    }
+    const wanted = new Map<string, Entry[]>()
+    for (const e of entries) {
+      if (matched.has(e.id)) continue
+      const key = pass.entry(e)
+      const candidates = key ? mulByKey.get(key)?.filter(u => MUL_TYPES[e.type].includes(u.t)) : undefined
+      if (candidates?.length !== 1) continue
+      wanted.set(candidates[0].id, [...(wanted.get(candidates[0].id) ?? []), e])
+    }
+    for (const [mulId, [entry, ...others]] of wanted) {
+      if (others.length) continue
+      matched.set(entry.id, mulById.get(mulId)!)
+      taken.add(mulId)
+    }
+  }
+  return matched
 }
 
 /** The fields of MegaMek's catalog (as published by MekBay) that the unit list reads. */
@@ -129,7 +270,6 @@ export interface CatalogUnit {
   role?: string
   tons?: number
   omni?: number
-  mul1id?: number
   level?: string
   icon?: string
   as: {
@@ -175,20 +315,25 @@ export function toUnitListEntry(unit: CatalogUnit, iconPaths?: Set<string>): Uni
     ...(unit.tons ? { tons: unit.tons } : {}),
     ...(unit.omni ? { omni: true as const } : {}),
     ...(icon ? { icon } : {}),
-    ...(unit.mul1id ? { mulId: unit.mul1id } : {}),
     ...(RULES_LEVELS.includes(unit.level as RulesLevel) ? { rules: unit.level as RulesLevel } : {}),
   }
 }
 
-/** Keeps the unit types any format here may include (Aces's own pickers filter to its four), trimmed to their Alpha Strike stats, sorted by name. `factions` adds availability. */
-export function convertCatalog(units: CatalogUnit[], iconPaths?: Set<string>, factions?: FactionCatalog): UnitListEntry[] {
-  const availability = factions ? availabilityByMulId(factions) : new Map<number, [number, number][]>()
-  return units
-    .filter(isListUnit)
-    .map(u => toUnitListEntry(u, iconPaths))
+/**
+ * Keeps the unit types any format here may include (Aces's own pickers filter to its four), trimmed to their Alpha
+ * Strike stats, sorted by name. With `mul`, each unit found on the MUL takes its PV (when the MUL gives one) and its
+ * faction availability from there (ADR 0012); units it doesn't have keep MegaMek's PV and have no availability.
+ */
+export function convertCatalog(units: CatalogUnit[], iconPaths?: Set<string>, mul?: MulData): UnitListEntry[] {
+  const entries = units.filter(isListUnit).map(u => toUnitListEntry(u, iconPaths))
+  const matched = mul ? matchMulUnits(entries, mul.units) : new Map<string, MulUnit>()
+  const availability = mul ? availabilityByMulId(mul) : new Map<string, [number, number][]>()
+  return entries
     .map(e => {
-      const available = e.mulId ? availability.get(e.mulId) : undefined
-      return available ? { ...e, factions: available } : e
+      const m = matched.get(e.id)
+      if (!m) return e
+      const available = availability.get(m.id)
+      return { ...e, ...(m.pv > 0 ? { pv: m.pv } : {}), mulId: m.id, ...(available ? { factions: available } : {}) }
     })
     .sort((a, b) => unitListName(a).localeCompare(unitListName(b)))
 }
@@ -233,7 +378,7 @@ export interface UnitListQuery {
   specials?: string[]
   /** Available to any of these factions (indexes into the file's factions), in `era` if one is given. */
   factions?: number[]
-  /** Available in this era (an index into ERAS), to any of `factions` if some are given. */
+  /** Available in this era (its MUL id, as in ERAS), to any of `factions` if some are given. */
   era?: number
   limit?: number
 }
@@ -333,9 +478,10 @@ function moves(entry: UnitListEntry, codes: string[], min: number): boolean {
   return Object.entries(entry.move).some(([code, inches]) => codes.includes(code) && inches >= min)
 }
 
-function isAvailable(entry: UnitListEntry, factions: number[] | undefined, era: number | undefined): boolean {
-  return !!entry.factions?.some(([faction, eras]) =>
-    (!factions?.length || factions.includes(faction)) && (era === undefined || (eras & (1 << era)) !== 0))
+/** Whether the entry is available to any of `factions` (or any faction, if none), in the era with MUL id `era` (or any era). */
+export function isAvailable(entry: Pick<UnitListEntry, 'factions'>, factions: number[] | undefined, era: number | null | undefined): boolean {
+  const mask = era === undefined || era === null ? -1 : eraBit(era) < 0 ? 0 : 1 << eraBit(era)
+  return !!entry.factions?.some(([faction, eras]) => (!factions?.length || factions.includes(faction)) && (eras & mask) !== 0)
 }
 
 // "0*" is minimal damage; the Unit's damage numbers record it as 0.

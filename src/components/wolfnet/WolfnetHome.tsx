@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
 import { normalizeMatchCode } from '@/lib/wolfnet/codes'
-import { ERAS } from '@/lib/unit-list/convert'
+import { eraById } from '@/lib/unit-list/convert'
 import { checkForce, forceLimits, forcePv } from '@/lib/wolfnet/rules'
 import { scenarioByNumber } from '@/lib/wolfnet/scenarios'
 import { useHydrated } from '@/lib/useHydrated'
@@ -78,7 +78,7 @@ export function WolfnetHome() {
                   <span className="flex-1 min-w-[10rem] flex flex-col">
                     <span className="font-label font-bold text-[17px]">{f.name || 'Unnamed force'}</span>
                     <span className="text-xs text-text-secondary">
-                      {[f.faction, f.era !== null ? ERAS[f.era].name : null].filter(Boolean).join(' · ') || 'No faction or era yet'} · {f.units.length} units{f.oneOff ? '' : ` · ${f.deployments.length} deployments`}
+                      {[f.faction, eraById(f.era)?.name].filter(Boolean).join(' · ') || 'No faction or era yet'} · {f.units.length} units{f.oneOff ? '' : ` · ${f.deployments.length} deployments`}
                     </span>
                   </span>
                   {f.oneOff && <StatusTag tone="neutral">One-off</StatusTag>}

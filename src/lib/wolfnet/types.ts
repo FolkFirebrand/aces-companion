@@ -46,12 +46,10 @@ export interface WnDeployment {
 export interface WnForce {
   id: string
   name: string
-  /** Index into ERAS. */
+  /** The era's MUL id, as in ERAS. */
   era: number | null
   /** Faction name, as in the unit list's factions. */
   faction: string | null
-  /** The General List the faction adds, or null for a Blank General List. */
-  generalList: string | null
   units: WnUnit[]
   artillery: WnArtillery[]
   deployments: WnDeployment[]
@@ -72,6 +70,7 @@ export interface WnSide {
   playerName: string
   forceName: string
   faction: string | null
+  /** The era's MUL id, as in ERAS. */
   era: number | null
   /** The deployed units: picked in secret during setup and only sent once both players have finished deploying. */
   units: WnMatchUnit[]

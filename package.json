@@ -7,6 +7,7 @@
     "node": "22.x"
   },
   "scripts": {
+    "refresh:mul": "node scripts/refresh-mul.mjs",
     "build:unit-list": "node --experimental-strip-types scripts/build-unit-list.mjs",
     "dev": "next dev",
     "build": "next build",
@@ -44,6 +45,7 @@
     "eslint-config-next": "16.2.6",
     "jest": "^30.4.2",
     "jest-environment-jsdom": "^30.4.1",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "^4",
     "ts-jest": "^29.4.9",
     "ts-node": "^10.9.2",

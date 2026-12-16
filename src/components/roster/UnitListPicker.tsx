@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { loadFullUnitListFile, loadOpposingUnitListFile, loadUnitListFile } from '@/lib/unit-list/load'
-import { ACES_UNIT_TYPES, ERAS, LIST_UNIT_TYPES, MOVE_TYPES, OPPOSING_UNIT_TYPES, UNIT_LIST_SORTS, searchUnitList, sortUnitList, unitFromEntry, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
+import { ACES_UNIT_TYPES, ERAS, LIST_UNIT_TYPES, MOVE_TYPES, OPPOSING_UNIT_TYPES, UNIT_LIST_SORTS, eraById, searchUnitList, sortUnitList, unitFromEntry, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
 import type { ListTypeCode, MoveTypeKey, UnitListEntry, UnitListSort, UnitListFaction, UnitListQuery } from '@/lib/unit-list/convert'
 import { unitIconUrl } from '@/lib/unit-list/icons'
 import { OptionalNumberInput, Select, TextInput } from '@/components/sortie/fields'
@@ -45,7 +45,7 @@ function activeFilters(f: Filters, factions: UnitListFaction[], set: (change: Pa
   if (f.pvMin !== undefined || f.pvMax !== undefined) add('pv', `PV ${f.pvMin ?? 0}–${f.pvMax ?? '∞'}`, { pvMin: undefined, pvMax: undefined })
   if (f.role) add('role', f.role, { role: undefined })
   if (f.factions.length) add('factions', f.factions.length === 1 ? factions[f.factions[0]]?.name ?? '1 faction' : `${f.factions.length} factions`, { factions: [] })
-  if (f.era !== undefined) add('era', ERAS[f.era].name, { era: undefined })
+  if (f.era !== undefined) add('era', eraById(f.era)?.name ?? 'Era', { era: undefined })
   if (f.moveTypes.length || f.minMove !== undefined) {
     const how = f.moveTypes.length ? f.moveTypes.map(t => MOVE_TYPES[t].label).join('/') : 'Move'
     add('move', f.minMove !== undefined ? `${how} ${f.minMove}"+` : how, { moveTypes: [], minMove: undefined })
@@ -201,7 +201,7 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
                   <span className="field-label text-text-secondary">Era</span>
                   <Select id="unit-list-era" value={String(filters.era ?? '')} onChange={v => set({ era: v ? Number(v) : undefined })}>
                     <option value="">Any era</option>
-                    {ERAS.map((era, i) => <option key={era.name} value={i}>{era.name} ({era.from}–{era.to ?? ''})</option>)}
+                    {ERAS.map(era => <option key={era.id} value={era.id}>{era.name} ({era.from}–{era.to})</option>)}
                   </Select>
                 </label>
               </>
@@ -448,7 +448,7 @@ function SpecialPicker({ specials, selected, onChange }: { specials: { code: str
   )
 }
 
-/** Multi-select of factions, grouped as MekBay groups them (ADR 0008). */
+/** Multi-select of factions, grouped as the MUL groups them (ADR 0012). */
 function FactionPicker({ factions, selected, onChange }: { factions: UnitListFaction[]; selected: number[]; onChange: (selected: number[]) => void }) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()

@@ -2,9 +2,9 @@ import { act } from '@testing-library/react'
 import { useCampaignStore } from '@/store/campaign'
 import { selectSortieUnit, selectWarchestBalance } from '@/store/selectors'
 import type { PurchaseEntry } from '@/lib/types'
-import { convertCatalog, isAcesType, omniConfigurations, searchUnitList, sortUnitList, specialCode, unitFromEntry, unitListFactions, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
+import { ERAS, convertCatalog, isAcesType, matchMulUnits, mulDataProblems, omniConfigurations, searchUnitList, sortUnitList, specialCode, unitFromEntry, unitListFactions, unitListName, unitListRoles, unitListSpecials } from '@/lib/unit-list/convert'
 import { ALL_STEP_IDS } from '@/lib/steps'
-import type { CatalogUnit, FactionCatalog } from '@/lib/unit-list/convert'
+import type { CatalogUnit, MulData, MulUnit } from '@/lib/unit-list/convert'
 import { unitIconUrl } from '@/lib/unit-list/icons'
 import { UNIT_LIST } from '@/lib/unit-list/manifest'
 import { EMPLACEMENTS } from '@/lib/unit-list/emplacements'
@@ -12,7 +12,7 @@ import { EMPLACEMENTS } from '@/lib/unit-list/emplacements'
 // Small samples in the format of MegaMek's generated catalog (as published by MekBay).
 function catalogUnit(name: string, chassis: string, model: string, as: Partial<CatalogUnit['as']>, extra: Partial<CatalogUnit> = {}): CatalogUnit {
   return {
-    name, chassis, model, type: 'Mek', role: 'Juggernaut', tons: 100, omni: 0, mul1id: 140,
+    name, chassis, model, type: 'Mek', role: 'Juggernaut', tons: 100, omni: 0,
     as: { TP: 'BM', PV: 52, SZ: 4, TMM: 1, MVm: { '': 6 }, Arm: 10, Str: 8, OV: 0, dmg: { dmgS: '5', dmgM: '5', dmgL: '2' }, specials: ['IF1', 'REAR1/1/-'], ...as },
     ...extra,
   }
@@ -51,7 +51,7 @@ describe('converting the catalog into the unit list', () => {
     expect(LIST.find(e => e.id === 'BMAtlas_AS7D')).toEqual({
       id: 'BMAtlas_AS7D', chassis: 'Atlas', model: 'AS7-D', type: 'BM', pv: 52, size: 4, tmm: 1, move: { '': 6 },
       armor: 10, structure: 8, damage: ['5', '5', '2'], ov: 0, specials: ['IF1', 'REAR1/1/-'],
-      role: 'Juggernaut', tons: 100, icon: 'meks/Atlas.png', mulId: 140,
+      role: 'Juggernaut', tons: 100, icon: 'meks/Atlas.png',
     })
     expect(LIST.find(e => e.id === 'Goth_A')).toMatchObject({ omni: true, role: 'Striker' })
     expect(LIST.find(e => e.id === 'Demolisher_Tank')).not.toHaveProperty('role')
@@ -330,44 +330,101 @@ describe('unit list filters (#37)', () => {
   })
 })
 
-describe('faction and era filters (ADR 0008)', () => {
-  // MekBay era ids: 256 is Late Succession War - Renaissance, 13 Clan Invasion, 15 and 254 the Republic Age.
-  const FACTIONS: FactionCatalog = {
-    version: 1,
-    factions: [
-      { id: 2, name: 'Federated Suns', group: 'Inner Sphere', eras: { 256: [140], 13: [140, 77] } },
-      { id: 1, name: 'Clan Wolf', group: 'IS Clan', eras: { 13: [77], 15: [77], 254: [77] } },
-      { id: 3, name: 'Capellan Confederation', group: 'Inner Sphere', eras: { 256: [140], 999: [9] } },
-    ],
+describe('PV, eras and faction availability from the MUL (ADR 0012)', () => {
+  const mulUnit = (id: string, n: string, m: string | null, t = 1, pv = 0): MulUnit => ({ id, n, m, t, pv })
+  // MUL era ids: 12 is Late Succession War – Renaissance, 4 Clan Invasion, 6 Early Republic; 99 isn't an era.
+  const MUL: MulData = {
+    version: 'test',
+    units: [mulUnit('M-ATLAS', 'Atlas', 'AS7-D', 1, 54), mulUnit('M-GOTH', 'Goth', 'A', 1, 0), mulUnit('M-OTHER', 'Locust', 'LCT-1V', 1, 18)],
+    availability: {
+      d: [[2], [2, 3], [1, 2], [1]],
+      u: { 'M-ATLAS': [[12, 1], [4, 0]], 'M-GOTH': [[4, 2], [6, 3], [99, 3]] },
+    },
+    eras: ERAS.map((e, sort) => ({ id: e.id, name: e.name, ys: e.from, ds: null, ye: e.to, sort })),
+    factions: [{ id: 2, name: 'Federated Suns' }, { id: 1, name: 'Clan Wolf' }, { id: 3, name: 'Capellan Confederation' }],
+    groups: { 'Federated Suns': 'Inner Sphere', 'Clan Wolf': 'Clan', 'Capellan Confederation': 'Inner Sphere' },
   }
-  const ATLAS_MUL = catalogUnit('BMAtlas_AS7D', 'Atlas', 'AS7-D', {}, { mul1id: 140 })
-  const GOTH_MUL = catalogUnit('Goth_A', 'Goth', 'A', { PV: 40 }, { mul1id: 77 })
-  const NO_MUL = catalogUnit('CI_Foot', 'Foot Platoon', '(Rifle)', { TP: 'CI' }, { mul1id: undefined })
-  const UNITS = convertCatalog([ATLAS_MUL, GOTH_MUL, NO_MUL], undefined, FACTIONS)
-  const names = unitListFactions(FACTIONS).map(f => f.name)
+  const GOTH = catalogUnit('Goth_A', 'Goth', 'A', { PV: 40 })
+  const UNITS = convertCatalog([ATLAS, GOTH, RIFLES], undefined, MUL)
+  const names = unitListFactions(MUL).map(f => f.name)
   const index = (name: string) => names.indexOf(name)
+  const bit = (eraId: number) => 1 << ERAS.findIndex(e => e.id === eraId)
 
-  it('sorts factions by group then name', () => {
-    expect(unitListFactions(FACTIONS)).toEqual([
+  it('lists the factions by the MUL’s groups, then by name', () => {
+    expect(unitListFactions(MUL)).toEqual([
       { name: 'Capellan Confederation', group: 'Inner Sphere' },
       { name: 'Federated Suns', group: 'Inner Sphere' },
-      { name: 'Clan Wolf', group: 'IS Clan' },
+      { name: 'Clan Wolf', group: 'Clan' },
     ])
   })
 
-  it('stores each unit’s factions with a bitmask of Sarna eras, merging MekBay’s two Republic eras', () => {
-    expect(UNITS.find(e => e.id === 'BMAtlas_AS7D')?.factions).toEqual([[index('Capellan Confederation'), 1 << 4], [index('Federated Suns'), (1 << 4) | (1 << 5)]])
-    expect(UNITS.find(e => e.id === 'Goth_A')?.factions).toEqual([[index('Federated Suns'), 1 << 5], [index('Clan Wolf'), (1 << 5) | (1 << 8)]])
+  it('takes the MUL’s PV when it gives one, and keeps MegaMek’s otherwise', () => {
+    expect(UNITS.find(e => e.id === 'BMAtlas_AS7D')).toMatchObject({ pv: 54, mulId: 'M-ATLAS' })
+    expect(UNITS.find(e => e.id === 'Goth_A')).toMatchObject({ pv: 40, mulId: 'M-GOTH' })
+    expect(UNITS.find(e => e.id === 'CI_Foot')).toMatchObject({ pv: 9 })
+    expect(UNITS.find(e => e.id === 'CI_Foot')).not.toHaveProperty('mulId')
+  })
+
+  it('stores each unit’s factions with a bitmask of the MUL’s eras, skipping eras it doesn’t know', () => {
+    expect(UNITS.find(e => e.id === 'BMAtlas_AS7D')?.factions).toEqual([[index('Capellan Confederation'), bit(12)], [index('Federated Suns'), bit(12) | bit(4)]])
+    expect(UNITS.find(e => e.id === 'Goth_A')?.factions).toEqual([[index('Federated Suns'), bit(4)], [index('Clan Wolf'), bit(4) | bit(6)]])
     expect(UNITS.find(e => e.id === 'CI_Foot')).not.toHaveProperty('factions')
   })
 
-  it('match any selected faction, in the selected era', () => {
+  it('match any selected faction, in the selected era (by MUL era id)', () => {
     const ids = (q: Parameters<typeof searchUnitList>[1]) => searchUnitList(UNITS, q).map(e => e.id)
     expect(ids({ factions: [index('Clan Wolf')] })).toEqual(['Goth_A'])
     expect(ids({ factions: [index('Clan Wolf'), index('Capellan Confederation')] })).toEqual(['BMAtlas_AS7D', 'Goth_A'])
-    expect(ids({ factions: [index('Federated Suns')], era: 4 })).toEqual(['BMAtlas_AS7D'])
-    expect(ids({ era: 8 })).toEqual(['Goth_A'])
-    expect(ids({ factions: [index('Capellan Confederation')], era: 5 })).toEqual([])
+    expect(ids({ factions: [index('Federated Suns')], era: 12 })).toEqual(['BMAtlas_AS7D'])
+    expect(ids({ era: 6 })).toEqual(['Goth_A'])
+    expect(ids({ factions: [index('Capellan Confederation')], era: 4 })).toEqual([])
+    expect(ids({ era: 99 })).toEqual([])
+  })
+
+  it('stops the build when the MUL’s eras change or a faction has no group', () => {
+    expect(mulDataProblems(MUL)).toEqual([])
+    expect(mulDataProblems({ ...MUL, eras: MUL.eras.slice(1) })).toEqual([expect.stringMatching(/eras have changed/)])
+    expect(mulDataProblems({ ...MUL, groups: { ...MUL.groups, 'Clan Wolf': 'Clans' } })).toEqual([expect.stringMatching(/Clan Wolf's group "Clans"/)])
+    expect(mulDataProblems({ ...MUL, factions: [...MUL.factions, { id: 9, name: 'Tamar Pact' }] })).toEqual(['Tamar Pact has no group in data/mul/faction-groups.json.'])
+  })
+})
+
+describe('matching unit-list entries to MUL units by name (ADR 0012)', () => {
+  type Entry = Parameters<typeof matchMulUnits>[0][number]
+  const entry = (id: string, chassis: string, model: string, type: Entry['type'] = 'BM'): Entry => ({ id, chassis, model, type })
+  const mul = (id: string, n: string, m: string | null, t = 1): MulUnit => ({ id, n, m, t, pv: 1 })
+  const pairs = (entries: Entry[], units: MulUnit[]) => Object.fromEntries([...matchMulUnits(entries, units)].map(([id, u]) => [id, u.id]))
+
+  it('ignores case, accents and punctuation, and finds chassis and model split differently', () => {
+    expect(pairs([entry('a', 'Guillotine', 'GLT-3N (Estridsen)'), entry('b', 'Ailette Rescue PA(L)', '(Sqd4)', 'BA')],
+      [mul('1', 'Guillotine', 'GLT-3N (Estriđsen)'), mul('2', 'Ailette', 'Rescue PA(L) (Sqd4)', 2)])).toEqual({ a: '1', b: '2' })
+  })
+
+  it('only pairs units of the same type', () => {
+    expect(pairs([entry('a', 'Bandit Hovercraft', 'D', 'CV')], [mul('1', 'Bandit Hovercraft', 'D', 1)])).toEqual({})
+    expect(pairs([entry('a', 'Bandit Hovercraft', 'D', 'CV')], [mul('1', 'Bandit Hovercraft', 'D', 3)])).toEqual({ a: '1' })
+  })
+
+  it('uses the alias list, drops nicknames, and fills in Battle Armor and ProtoMech names', () => {
+    expect(pairs([
+      entry('a', 'Banshee', 'BNC-3E (El Gaupo)'),
+      entry('b', 'Scarecrow', "UCU-F4r 'Hobbled Scarecrow'"),
+      entry('c', 'Tortoise II', '(aSRM)(Sqd4)', 'BA'),
+      entry('d', 'Boggart Ultraheavy ProtoMech', '2', 'PM'),
+    ], [mul('1', 'Banshee', 'BNC-3E (El Guapo)'), mul('2', 'Scarecrow', 'UCU-F4r'), mul('3', 'Tortoise II Battle Armor', '[aSRM] (Sqd4)', 2), mul('4', 'Boggart', '2', 8)]))
+      .toEqual({ a: '1', b: '2', c: '3', d: '4' })
+  })
+
+  it('matches a chassis the MUL lists without a model only when one entry has that chassis', () => {
+    expect(pairs([entry('a', 'AA Jump Infantry', '292nd League Regulars', 'CI')], [mul('1', 'AA Jump Infantry', null, 6)])).toEqual({ a: '1' })
+    expect(pairs([entry('a', 'Foot Platoon', '(Rifle)', 'CI'), entry('b', 'Foot Platoon', '(Laser)', 'CI')], [mul('1', 'Foot Platoon', null, 6)])).toEqual({})
+  })
+
+  it('leaves a unit unmatched rather than guess between two, and never gives one MUL unit to two entries', () => {
+    expect(pairs([entry('a', 'Archer', 'ARC-2R')], [mul('1', 'Archer', 'ARC-2R'), mul('2', 'Archer', 'ARC 2R')])).toEqual({})
+    expect(pairs([entry('a', 'Scarecrow', "UCU-F4r 'Hobbled'"), entry('b', 'Scarecrow', "UCU-F4r 'Limping'")], [mul('1', 'Scarecrow', 'UCU-F4r')])).toEqual({})
+    // An exact match takes the MUL unit first, so a looser one can't.
+    expect(pairs([entry('a', 'Scarecrow', 'UCU-F4r'), entry('b', 'Scarecrow', "UCU-F4r 'Hobbled'")], [mul('1', 'Scarecrow', 'UCU-F4r')])).toEqual({ a: '1' })
   })
 })
 

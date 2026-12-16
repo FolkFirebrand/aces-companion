@@ -45,8 +45,9 @@ export function LegalNotice() {
         non-commercial use, with attribution, shared under the same license.
       </p>
       <p className="m-0">
-        Faction availability per era comes from <ExternalLink href="https://mekbay.com">MekBay</ExternalLink>. Era
-        names and dates follow <ExternalLink href="https://www.sarna.net/wiki/BattleTech_eras">Sarna</ExternalLink>.
+        PV, eras and faction availability per era come from the{' '}
+        <ExternalLink href="https://masterunitlist.battletech.com">Master Unit List</ExternalLink> for units listed
+        there; units it doesn&apos;t list keep MegaMek&apos;s PV.
       </p>
       <p className="m-0 text-text-secondary">
         This software is provided &ldquo;as is&rdquo;, without warranty of any kind, express or implied.
