@@ -326,9 +326,14 @@ export interface SetupDraft {
   opposingPvTarget?: number
   /** Set when the setup carries over an Existing Force. */
   existingForce?: ExistingForceStart | null
+  /** Carried-over pilots whose SP was taken back once in setup, and how. */
+  pilotRedos?: Record<string, PilotRedo>
   /** Set by Review's Edit links: the step offers a way straight back to Review. */
   fromReview?: boolean
 }
+
+/** A carried-over pilot's one chance, in setup, to split their SP again or start over as a new pilot. */
+export type PilotRedo = 'reallocate' | 'reset'
 
 export interface ExistingForceStart {
   fromCampaign: string

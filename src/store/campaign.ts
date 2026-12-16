@@ -3,10 +3,10 @@ import { persist } from 'zustand/middleware'
 import { v4 as uuidv4 } from 'uuid'
 import type {
   Campaign, Unit, NamedPilot, MemorialEntry,
-  Sortie, PurchaseEntry, StatTrack, FieldedUnit, HireRequest, SetupDraft, BattleMarks, SortieBattle, OpposingUnit, OpposingListUnit
+  Sortie, PurchaseEntry, StatTrack, FieldedUnit, HireRequest, SetupDraft, PilotRedo, BattleMarks, SortieBattle, OpposingUnit, OpposingListUnit
 } from '@/lib/types'
 import {
-  selectAvailableSP, selectCompletionBlockers, selectEffectivePilot, selectMvpCandidates, selectPilotHasSortieSp,
+  selectAvailableSP, selectCompletionBlockers, selectEffectivePilot, selectMvpCandidates, selectPilotTracksLocked,
   selectPilotShares, selectReopenBlocker, selectHireBlocker, selectDismissBlocker, MAX_NAMED_PILOTS,
   selectSetupForceErrors, selectSetupPilotErrors, selectWarchestBalance, selectCanEditStartingForce,
 } from './selectors'
@@ -184,6 +184,11 @@ interface CampaignStore {
   addSetupPilot: (pilot: NamedPilot) => void
   updateSetupPilot: (pilotId: string, partial: Partial<NamedPilot>) => void
   removeSetupPilot: (pilotId: string) => void
+  /**
+   * Once per carried-over pilot: take back all their spent SP to split again ('reallocate'), or make them a new
+   * pilot with 150 SP ('reset'). Either way their Edge Abilities are cleared, to be chosen again.
+   */
+  redoSetupPilot: (pilotId: string, redo: PilotRedo) => void
   cancelSetup: () => void
   /** Replaces the campaign in this browser with the new one; false if a setup rule is broken. */
   finishSetup: () => boolean
@@ -311,6 +316,24 @@ export const useCampaignStore = create<CampaignStore>()(
       removeSetupPilot: (pilotId) =>
         set(s => (s.setupDraft ? { setupDraft: { ...s.setupDraft, pilots: s.setupDraft.pilots.filter(p => p.id !== pilotId) } } : s)),
 
+      redoSetupPilot: (pilotId, redo) =>
+        set(s => {
+          const draft = s.setupDraft
+          const pilot = draft?.pilots.find(p => p.id === pilotId)
+          if (!draft?.existingForce || !pilot || pilot.carriedOverSp === undefined || draft.pilotRedos?.[pilotId]) return s
+          const cleared = { spSpentOnSkill: 0, spSpentOnEdgeTokens: 0, spSpentOnEdgeAbilities: 0, edgeAbilitiesLearned: [] }
+          const redone = redo === 'reset'
+            ? { ...pilot, ...cleared, totalSpEarned: NAMED_PILOT_STARTING_SP, carriedOverSp: 0 }
+            : { ...pilot, ...cleared }
+          return {
+            setupDraft: {
+              ...draft,
+              pilots: draft.pilots.map(p => (p.id === pilotId ? redone : p)),
+              pilotRedos: { ...draft.pilotRedos, [pilotId]: redo },
+            },
+          }
+        }),
+
       cancelSetup: () => set({ setupDraft: null }),
 
       finishSetup: () => {
@@ -412,7 +435,7 @@ export const useCampaignStore = create<CampaignStore>()(
       spendOnStat: (pilotId, track, cost) =>
         set(s => {
           const pilot = s.campaign.namedPilots.find(p => p.id === pilotId)
-          if (!pilot || selectPilotHasSortieSp(s.campaign, pilotId)) return s
+          if (!pilot || selectPilotTracksLocked(s.campaign, pilot)) return s
           if (selectAvailableSP(selectEffectivePilot(s.campaign, pilot)) < cost) return s
           const field = trackField[track]
           return {
@@ -427,7 +450,8 @@ export const useCampaignStore = create<CampaignStore>()(
 
       refundStat: (pilotId, track, cost) =>
         set(s => {
-          if (selectPilotHasSortieSp(s.campaign, pilotId)) return s
+          const pilot = s.campaign.namedPilots.find(p => p.id === pilotId)
+          if (!pilot || selectPilotTracksLocked(s.campaign, pilot)) return s
           const field = trackField[track]
           return {
             campaign: touch({

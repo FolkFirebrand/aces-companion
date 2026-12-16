@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react'
 import { useCampaignStore } from '@/store/campaign'
-import { selectExistingForceModifier, selectSetupForceErrors, selectSetupPilotErrors, selectWarchestBalance } from '@/store/selectors'
+import { selectExistingForceModifier, selectPilotTracksLocked, selectSetupForceErrors, selectSetupPilotErrors, selectWarchestBalance } from '@/store/selectors'
 import { existingForceStartingWarchest } from '@/lib/rules'
 import type { Campaign, NamedPilot, Sortie, Unit } from '@/lib/types'
 
@@ -140,5 +140,88 @@ describe('the Existing-Force Modifier', () => {
 
     expect(selectExistingForceModifier(campaign)).toBe(0)
     expect(selectExistingForceModifier({ ...campaign, sorties: [shares] })).toBe(-10)
+  })
+})
+
+describe('redoing a carried-over pilot in setup', () => {
+  const learned = pilot('ghost', 900, { edgeAbilitiesLearned: ['Ability A'] })
+
+  it('reallocate takes back every spent SP, keeping Total SP Earned, and needs it split again', () => {
+    act(() => {
+      store().startExistingForceSetup(finishedCampaign([learned, pilot('rook', 600)]))
+      store().redoSetupPilot('ghost', 'reallocate')
+    })
+
+    const ghost = draft().pilots.find(p => p.id === 'ghost')!
+    expect(ghost).toMatchObject({
+      totalSpEarned: 900, carriedOverSp: 750, spSpentOnSkill: 0, spSpentOnEdgeTokens: 0, spSpentOnEdgeAbilities: 0, edgeAbilitiesLearned: [],
+    })
+    expect(selectSetupPilotErrors(draft())).toEqual(['ghost has 900 SP left to allocate.'])
+  })
+
+  it('reset makes the pilot new, with 150 SP, keeping their callsign, MVPs and history', () => {
+    act(() => {
+      store().startExistingForceSetup(finishedCampaign([learned, pilot('rook', 600)]))
+      store().redoSetupPilot('ghost', 'reset')
+    })
+
+    const ghost = draft().pilots.find(p => p.id === 'ghost')!
+    expect(ghost).toMatchObject({
+      callsign: 'ghost', mvpCount: 1, campaignHistory: ['First Contract'], totalSpEarned: 150, carriedOverSp: 0,
+      spSpentOnSkill: 0, spSpentOnEdgeTokens: 0, spSpentOnEdgeAbilities: 0, edgeAbilitiesLearned: [],
+    })
+  })
+
+  it('is offered once per pilot', () => {
+    act(() => {
+      store().startExistingForceSetup(finishedCampaign())
+      store().redoSetupPilot('ghost', 'reallocate')
+      store().updateSetupPilot('ghost', { spSpentOnSkill: 900 })
+      store().redoSetupPilot('ghost', 'reset')
+    })
+
+    expect(draft().pilotRedos).toEqual({ ghost: 'reallocate' })
+    expect(draft().pilots.find(p => p.id === 'ghost')).toMatchObject({ totalSpEarned: 900, spSpentOnSkill: 900 })
+  })
+
+  it('is only for carried-over pilots', () => {
+    act(() => {
+      store().startExistingForceSetup(finishedCampaign())
+      store().addSetupPilot(pilot('kestrel', 150, { spSpentOnSkill: 150, spSpentOnEdgeTokens: 0, spSpentOnEdgeAbilities: 0 }))
+      store().redoSetupPilot('kestrel', 'reset')
+    })
+
+    expect(draft().pilotRedos).toBeUndefined()
+  })
+
+  it('lowers the Existing-Force Modifier when a reset brings combined Total SP Earned under a threshold', () => {
+    act(() => {
+      store().startExistingForceSetup(finishedCampaign([pilot('ghost', 1800), pilot('rook', 1300)]))
+      store().redoSetupPilot('rook', 'reset')
+      store().updateSetupPilot('rook', { spSpentOnSkill: 150 })
+      store().finishSetup()
+    })
+
+    expect(selectExistingForceModifier(store().campaign)).toBe(0)
+  })
+})
+
+describe('a carried-over pilot’s SP after the campaign starts', () => {
+  it('can no longer be moved between tracks, but a reset pilot’s starting SP can until their first sortie', () => {
+    act(() => {
+      store().startExistingForceSetup(finishedCampaign())
+      store().redoSetupPilot('rook', 'reset')
+      store().updateSetupPilot('rook', { spSpentOnSkill: 150 })
+      store().finishSetup()
+    })
+    const ghost = () => store().campaign.namedPilots.find(p => p.id === 'ghost')!
+    const rook = () => store().campaign.namedPilots.find(p => p.id === 'rook')!
+
+    act(() => store().refundStat('ghost', 'skill', 50))
+    expect(ghost().spSpentOnSkill).toBe(750)
+    expect(selectPilotTracksLocked(store().campaign, ghost())).toBe(true)
+
+    act(() => store().refundStat('rook', 'skill', 50))
+    expect(rook().spSpentOnSkill).toBe(100)
   })
 })

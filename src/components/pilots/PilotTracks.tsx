@@ -1,7 +1,7 @@
 'use client'
 
 import { useCampaignStore } from '@/store/campaign'
-import { selectAvailableSP, selectPilotHasSortieSp } from '@/store/selectors'
+import { selectAvailableSP, selectPilotTracksLocked } from '@/store/selectors'
 import { EDGE_ABILITY_THRESHOLDS, EDGE_TOKEN_THRESHOLDS, SKILL_THRESHOLDS, trackProgress, trackStepDown, trackStepUp } from '@/lib/thresholds'
 import type { ThresholdTable } from '@/lib/thresholds'
 import type { NamedPilot, StatTrack } from '@/lib/types'
@@ -67,11 +67,11 @@ export function TrackSteppers({ pilot, available, onChange }: {
 
 /**
  * A Named Pilot's tracks on their own page. Starting SP can be moved between them until the pilot's first sortie;
- * after that, SP is allocated in After-Sortie step 5.
+ * after that, SP is allocated in After-Sortie step 5. Carried-over SP was set in setup and stays put.
  */
 export function PilotTracks({ pilot }: { pilot: NamedPilot }) {
   const { campaign, spendOnStat, refundStat } = useCampaignStore()
-  const locked = selectPilotHasSortieSp(campaign, pilot.id)
+  const locked = selectPilotTracksLocked(campaign, pilot)
   const available = selectAvailableSP(pilot)
 
   return (
