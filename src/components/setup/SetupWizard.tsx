@@ -11,7 +11,7 @@ import {
 } from '@/lib/rules'
 import { EDGE_ABILITY_THRESHOLDS, EDGE_TOKEN_THRESHOLDS, SKILL_THRESHOLDS, lookupStatFromSP } from '@/lib/thresholds'
 import { UNIT_TYPES } from '@/lib/types'
-import type { DifficultyLevel, NamedPilot, SetupDraft, UnitType } from '@/lib/types'
+import type { DifficultyLevel, NamedPilot, PilotRedo, SetupDraft, UnitType } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { TrackSteppers } from '@/components/pilots/PilotTracks'
 import { ChassisCheckButton, ForceBuilder, ForceRules, NO_LIMITS_CHECK } from '@/components/roster/ForceBuilder'
@@ -41,6 +41,14 @@ const CUSTOM_FORCE_SUMMARY = 'Custom campaign: choose any units, with no force r
 
 function isCarried(draft: SetupDraft, p: NamedPilot) {
   return !!draft.existingForce && p.carriedOverSp !== undefined
+}
+
+const REDO_LABELS: Record<PilotRedo, string> = { reallocate: 'Reallocate SP', reset: 'Reset to new pilot' }
+
+function redoWarning(p: NamedPilot, redo: PilotRedo) {
+  return redo === 'reallocate'
+    ? `Take back all ${p.totalSpEarned} SP ${p.callsign} has spent and split it again? Their Edge Abilities are cleared, to choose again on their page.`
+    : `Make ${p.callsign} a new pilot with ${NAMED_PILOT_STARTING_SP} SP? They lose the ${p.carriedOverSp} SP carried over and their Edge Abilities, but keep their callsign and history.`
 }
 
 const LEVEL_NOTES: Record<Exclude<DifficultyLevel, 'custom'>, string> = {
@@ -130,8 +138,9 @@ function ForceStep({ draft }: { draft: SetupDraft }) {
 }
 
 function PilotsStep({ draft }: { draft: SetupDraft }) {
-  const { addSetupPilot, updateSetupPilot, removeSetupPilot } = useCampaignStore()
+  const { addSetupPilot, updateSetupPilot, removeSetupPilot, redoSetupPilot } = useCampaignStore()
   const [editing, setEditing] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<{ pilotId: string; redo: PilotRedo } | null>(null)
 
   function addPilot() {
     const id = uuidv4()
@@ -146,16 +155,41 @@ function PilotsStep({ draft }: { draft: SetupDraft }) {
     <>
       {draft.pilots.map((p, i) => {
         const left = p.totalSpEarned - p.spSpentOnSkill - p.spSpentOnEdgeTokens - p.spSpentOnEdgeAbilities
-        if (isCarried(draft, p)) {
+        const redo = draft.pilotRedos?.[p.id]
+        if (isCarried(draft, p) && !redo) {
+          const asking = confirming?.pilotId === p.id ? confirming.redo : null
           return (
-            <div key={p.id} className="flex justify-between items-center gap-3 min-h-13 px-3 py-2 bg-surface border border-line">
-              <span className="flex flex-col">
-                <span className="font-label font-bold text-base tracking-[1px] uppercase">{p.callsign}</span>
-                <span className="text-[13px] text-text-secondary">{pilotSummary(p)}</span>
-              </span>
-              <span className="font-label font-bold text-xs tracking-[1px] whitespace-nowrap text-result text-right">
-                Carried over<br />{p.totalSpEarned} SP
-              </span>
+            <div key={p.id} className="flex flex-col gap-2.5 px-3 py-2 bg-surface border border-line">
+              <div className="flex justify-between items-center gap-3 min-h-9">
+                <span className="flex flex-col">
+                  <span className="font-label font-bold text-base tracking-[1px] uppercase">{p.callsign}</span>
+                  <span className="text-[13px] text-text-secondary">{pilotSummary(p)}</span>
+                </span>
+                <span className="font-label font-bold text-xs tracking-[1px] whitespace-nowrap text-result text-right">
+                  Carried over<br />{p.totalSpEarned} SP
+                </span>
+              </div>
+              {asking ? (
+                <div role="alertdialog" aria-label={`${REDO_LABELS[asking]}?`} className="flex flex-col gap-2.5 pt-2 border-t border-line">
+                  <p className="m-0 text-[15px]">{redoWarning(p, asking)}</p>
+                  <p className="m-0 text-[13px] text-text-secondary">Each carried-over pilot gets this choice once, before the campaign starts. It can&apos;t be undone.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <DossierButton variant="secondary" onClick={() => setConfirming(null)}>Keep as is</DossierButton>
+                    <DossierButton variant={asking === 'reset' ? 'danger' : 'primary'}
+                      onClick={() => { redoSetupPilot(p.id, asking); setConfirming(null); setEditing(p.id) }}>
+                      {REDO_LABELS[asking]}
+                    </DossierButton>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-x-4">
+                  {(['reallocate', 'reset'] as const).map(r => (
+                    <button key={r} type="button" onClick={() => setConfirming({ pilotId: p.id, redo: r })} className="field-label text-result min-h-touch px-1">
+                      {REDO_LABELS[r]}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )
         }
@@ -188,6 +222,7 @@ function PilotsStep({ draft }: { draft: SetupDraft }) {
               </Field>
               <p className="m-0 text-[13px] text-text-secondary">
                 {`Split all ${p.totalSpEarned} SP between the three tracks. SP doesn't have to reach a level: what's left counts toward the next one.`}
+                {redo && ' Choose Edge Abilities on the pilot’s page once the campaign starts.'}
               </p>
               <TrackSteppers pilot={p} available={Math.max(0, left)} onChange={(_track, field, delta) => updateSetupPilot(p.id, { [field]: p[field] + delta })} />
               {(left !== 0 || !p.callsign.trim()) && (
@@ -197,7 +232,7 @@ function PilotsStep({ draft }: { draft: SetupDraft }) {
               )}
               <div className="flex flex-wrap gap-2">
                 <DossierButton variant="secondary" onClick={() => setEditing(null)}>Done</DossierButton>
-                <DossierButton variant="danger" onClick={() => removeSetupPilot(p.id)}>Remove pilot</DossierButton>
+                {!redo && <DossierButton variant="danger" onClick={() => removeSetupPilot(p.id)}>Remove pilot</DossierButton>}
               </div>
             </div>
           </div>

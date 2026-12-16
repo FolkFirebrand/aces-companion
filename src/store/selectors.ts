@@ -378,6 +378,14 @@ export function selectPilotHasSortieSp(campaign: Campaign, pilotId: string): boo
   return campaign.sorties.some(s => s.status === 'completed' && s.pilotShares.some(p => p.pilotId === pilotId && selectNewSp(p) > 0))
 }
 
+/**
+ * A pilot's SP stays where it is once they've earned SP in a sortie. A carried-over pilot's SP is set before the
+ * campaign starts, on the setup's Named Pilots step, so it can't be moved afterwards either.
+ */
+export function selectPilotTracksLocked(campaign: Campaign, pilot: NamedPilot): boolean {
+  return (pilot.carriedOverSp ?? 0) > 0 || selectPilotHasSortieSp(campaign, pilot.id)
+}
+
 // Aces Rulebook: 150 SP per new or replacement Named Pilot.
 export function selectNewPilotCount(sortie: Sortie): number {
   return sortie.hires.length + sortie.legacyNewReplacementPilots
