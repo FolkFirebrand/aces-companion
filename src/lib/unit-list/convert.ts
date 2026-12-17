@@ -174,8 +174,9 @@ function availabilityByMulId(mul: MulData): Map<string, [number, number][]> {
   return byMulId
 }
 
-// MUL unit type ids for each unit-list type: Combat Vehicles include OmniVehicles (3).
-const MUL_TYPES: Record<ListTypeCode, number[]> = { BM: [1], BA: [2], CV: [3, 4], CI: [6], IM: [7], PM: [8], BD: [] }
+// MUL unit type ids for each unit-list type: Combat Vehicles include OmniVehicles (3), and the support vehicles (9)
+// MegaMek gives Alpha Strike's vehicle type.
+const MUL_TYPES: Record<ListTypeCode, number[]> = { BM: [1], BA: [2], CV: [3, 4, 9], CI: [6], IM: [7], PM: [8], BD: [] }
 
 /** Names as the matcher compares them: case, accents, spacing and punctuation don't count. */
 function nameKey(text: string | null | undefined): string {
@@ -198,6 +199,23 @@ export const MUL_ALIASES: Record<string, string> = {
   'Browning Mobile HQ|(Half Track)': 'Browning Mobile Headquarters|(Half-Track)',
   'Gauss-Buster|MilitiaMech': 'Gauss-Buster|MillitiaMech',
   'Sokar Urban Combat Unit|': 'Sokar Urban Combat Tank|',
+  'Calliope|CAL-1MAFSW \'Snow White\'': 'Calliope|CAL-1MAFW "Snow White"',
+  'Deva|C-DVA-O (Achilleus)': 'Deva|C-DVA-O (Achillius)',
+  'Dola|DOL-1A2 \'Yoh Ti Ts\'angs\'': 'Dola|DOL-1A2 "Yoh Ti Ts\'ang"',
+  'Huron Warrior|HUR-WO-RX4': 'Huron Warrior|HUR-WO-R4X',
+  'Centurion|CN9-H2 MilitiaMech': 'Centurion|CN9-H2',
+  'Dig King|RCL-1 MiningMech MOD': 'Dig King|RCL-1M MiningMech MOD',
+  'Inquisitor II|ITW-200': 'Inquisitor II|ITW-200 SecurityMech',
+  'Patron|LoaderMech': 'Patron|PTN LoaderMech',
+  'Patron|PTN-2M MilitiaMech': 'Patron|PTN-2M PatrolMech',
+  'Powerman|SC XI-M LoaderMech MOD': 'Powerman|SC XI-M HaulerMech MOD',
+  'Powerman|SC XI-M-B LoaderMech MOD': 'Powerman|SC XI-M-B HaulerMech MOD',
+  'Uni|ATAE-70 MilitiaMech': 'Uni|ATAE-70M MiltiaMech',
+  'Eldingar Hover Sled|\'HumHov\'': 'Eldingar Hover Sled|(HMMHV) "HumHov"',
+  'Gun Trailer|(Artillery/AA)': 'Gun Trailer|(Artillery/AAA)',
+  'Gun Trailer|(Sniper Cannon)': 'Gun Trailer|(SC)',
+  'Phalanx Support Tank|(Production)': 'Phalanx Support Tank|',
+  'Rommel Tank|(Howitzer) Production': 'Rommel Tank|Howitzer',
   // Infantry MegaMek names by the unit the MUL names it after.
   'Ceremonial Guard|Caesar\'s Royal Guard; Marion Hegemony': 'Hegemony Ceremonial Guard|(1/4)',
   'Ceremonial Guard|Otomo Guard': 'Otomo Ceremonial Guard|',
@@ -211,6 +229,18 @@ export const MUL_ALIASES: Record<string, string> = {
   'Mountaineer|45th Cerulean Mountain Infantry; 3rd Davion Guards': 'Mountaineer Infantry|',
   'Skaret Assassins|JàrnFòlk': 'Assassin|',
   'Space Marine|Com Guards Warship Fleet Marine': 'Space Marines|',
+}
+
+/** Battle armor weapons MegaMek writes out and the MUL abbreviates (or the other way), by chassis. */
+export const MUL_BA_WEAPONS: Record<string, [string, string][]> = {
+  'Amazon Battle Armor': [['[Support PPC]', '[PPC]']],
+  'Fenrir II Assault Battle Armor': [['(Med. Laser)', '[ML]']],
+  'Gladiator Exoskeleton': [['[AG]', '[Armored Glove]'], ['[BC/ID]', '[Industrial Drill]']],
+  'Grenadier Battle Armor': [['[Heavy Flamer]', '[Heavy Flamer/Heavy Flamer]'], ['[Flamer]', '[SRM/Flamer]'], ['[LRR]', '[SRM/LRR]'], ['[MagShot]', '[SRM/MagShot]'], ['[TAG]', '[SRM/TAG]']],
+  'Longinus C Battle Armor': [['[MMR]', '[MRR]']],
+  'Salrilla Exoskeleton': [['[Mine Clearance]', 'PEX-2F [Mine Clearance]'], ['[Salvage Arm]', 'PEX-2F [Salvage Arm]']],
+  'Shen Long Battle Armor': [['[David Light Gauss]', '[David]']],
+  'Simian Battle Armor': [['[Heavy MG]', '[HMG]']],
 }
 
 // Generic infantry, which the two name differently: the MUL's "Foot Platoon (FW3035+) (Rifle, Energy)" is MegaMek's
@@ -251,8 +281,8 @@ function megamekInfantryKey(e: Pick<UnitListEntry, 'chassis' | 'model'>): Infant
  * Pairs unit-list entries with MUL units by name, in passes from strictest to loosest: the same chassis and
  * model; chassis and model run together; an alias; models without nicknames; Battle Armor named with "Battle
  * Armor", and ProtoMechs without "ProtoMech" or "Ultraheavy"; then a chassis the MUL lists without a model, when
- * only one entry has that chassis. A pass only pairs an entry with a MUL unit no earlier pass took, and only when
- * exactly one entry and one MUL unit want each other. Last, generic infantry by its name read both ways; where
+ * only one entry has that chassis; battle armor weapons the two write differently (`MUL_BA_WEAPONS`). A pass only pairs an entry with a MUL unit no earlier pass took, and only when
+ * exactly one entry and one MUL unit want each other. Then either name of a MUL unit listed under two. Last, generic infantry by its name read both ways; where
  * MegaMek has more than one size of the platoon, the one closest in PV and tons, and none on a tie.
  */
 export function matchMulUnits(
@@ -279,6 +309,13 @@ export function matchMulUnits(
         if (e.type === 'BA' && !/battle armor/i.test(e.chassis)) return `${nameKey(`${e.chassis} Battle Armor`)}|${nameKey(e.model)}`
         if (e.type === 'PM') return `${nameKey(e.chassis.replace(/\b(?:Ultraheavy|ProtoMech)\b/g, ''))}|${nameKey(e.model)}`
         return null
+      },
+    },
+    {
+      mul: u => `${nameKey(u.n)}|${nameKey(u.m)}`,
+      entry: e => {
+        const weapon = e.type === 'BA' ? MUL_BA_WEAPONS[e.chassis]?.find(([ours]) => e.model.startsWith(ours)) : undefined
+        return weapon ? `${nameKey(e.chassis)}|${nameKey(weapon[1] + e.model.slice(weapon[0].length))}` : null
       },
     },
     {
@@ -310,6 +347,19 @@ export function matchMulUnits(
       matched.set(entry.id, mulById.get(mulId)!)
       taken.add(mulId)
     }
+  }
+
+  // The MUL lists a few units under two names joined by " / ", e.g. "BC XV-M HaulerMech MOD / BC XV (AC)"; an entry
+  // under either name takes it, and both may.
+  const joined = new Map<string, MulUnit>()
+  for (const u of mulUnits) {
+    if (!taken.has(u.id) && u.m?.includes(' / ')) for (const model of u.m.split(' / ')) joined.set(`${nameKey(u.n)}|${nameKey(model)}`, u)
+  }
+  for (const e of entries) {
+    const u = matched.has(e.id) ? undefined : joined.get(`${nameKey(e.chassis)}|${nameKey(e.model)}`)
+    if (!u || !MUL_TYPES[e.type].includes(u.t)) continue
+    matched.set(e.id, u)
+    taken.add(u.id)
   }
 
   const infantry = new Map<string, (Entry & { year: string })[]>()

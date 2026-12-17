@@ -1,4 +1,4 @@
-# Units in the unit list not found on the MUL (1902 of 8834: BM 188, BA 76, CI 1585, IM 18, CV 35).
+# Units in the unit list not found on the MUL (1829 of 8834: BM 184, CI 1585, BA 34, CV 22, IM 4).
 # They keep MegaMek's PV and have no faction availability. Add an alias to MUL_ALIASES in
 # src/lib/unit-list/convert.ts when one is on the MUL under another name.
 BM	'Battle Tripod' R/H3L-2X
@@ -8,9 +8,6 @@ BM	'Wing' Wraith TR4
 BM	'Wing' Wraith TR4-X
 BM	'Wing' Wraith TR6
 BM	'Wing' Wraith TR7
-BA	Amazon Battle Armor [Support PPC](Sqd4)
-BA	Amazon Battle Armor [Support PPC](Sqd5)
-BA	Amazon Battle Armor [Support PPC](Sqd6)
 BM	Archer ARC-2D
 BM	Archer ARC-2Kh
 BM	Archer ARC-2L
@@ -114,14 +111,10 @@ CI	Branth Platoon (Generic) (Riot Police 2200+)
 CI	Branth Platoon (Generic) (Riot Police 2400+)
 BM	Bull Shark BSK-M3
 BM	Bull Shark BSK-MAZ
-IM	Buster BC XV-M HaulerMech MOD
-IM	Buster BC XV-M-B HaulerMech MOD
-BM	Calliope CAL-1MAFSW 'Snow White'
 CI	Camel Platoon (Generic) (Laser 2230+)
 CI	Camel Platoon (Generic) (Rifle 2200+)
 CI	Camel Squad (Generic) (Rifle 2200+)
 CI	Camel Squad (Generic) (Rifle Light 2200+)
-IM	Centurion CN9-H2 MilitiaMech
 BM	Centurion CN9-K
 CI	Ceremonial Platoon (Close Combat)
 CI	Ceremonial Platoon (MG Heavy)
@@ -346,16 +339,11 @@ BM	Corsair COR-7A
 BM	Corsair COR-7R
 BM	Corsair COR-BR Broadside
 BM	Corsair COR-RA Ravager
-IM	Crosscut ED-X2 (Flamer)
-IM	Crosscut ED-X2M LoggerMech MOD
 BM	Cuirass CDR-2BC
 BM	Dervish DV-7A
 BM	Dervish DV-7S
-BM	Deva C-DVA-O (Achilleus)
 CV	DI Multipurpose VTOL
 CV	DI Multipurpose VTOL (Gunship)
-IM	Dig King RCL-1 MiningMech MOD
-BM	Dola DOL-1A2 'Yoh Ti Ts'angs'
 BM	Dragon DRG-1ALAG
 BM	Dragon DRG-2ALAG
 BM	Dragon DRG-5ALAG
@@ -365,7 +353,6 @@ BM	Dragon Fire DGR-4/6N
 BM	Dragon Fire DGR-5F
 BM	Dragon Fire DGR-7K
 BM	Dragon Fire DGR-9D
-CV	Eldingar Hover Sled 'HumHov'
 BA	Elemental Battle Armor [ER Laser](Sqd3)
 BA	Elemental Battle Armor [ER Laser](Sqd4)
 BA	Elemental Battle Armor [ER Laser](Sqd5)
@@ -376,9 +363,6 @@ BM	Excalibur EXC-B2-RISC
 BM	Falconer FLC-10R
 BM	Falconer FLC-11R
 BM	Falconer FLC-12X
-BA	Fenrir II Assault Battle Armor (Med. Laser)(Sqd4)
-BA	Fenrir II Assault Battle Armor (Med. Laser)(Sqd5)
-BA	Fenrir II Assault Battle Armor (Med. Laser)(Sqd6)
 CI	Field Artillery (Arrow IV)
 CI	Field Artillery (Sniper)
 CI	Field Artillery (Thumper)
@@ -1167,12 +1151,6 @@ CI	Foot Triplus Contubernium (MHAF) (MG 3049+)
 CI	Foot Triplus Contubernium (MHAF) (Rifle 3049+)
 CI	Foot Triplus Contubernium (MHAF) (SRM 3049+)
 CV	Giant Guardian
-BA	Gladiator Exoskeleton [AG](Sqd4)
-BA	Gladiator Exoskeleton [AG](Sqd5)
-BA	Gladiator Exoskeleton [AG](Sqd6)
-BA	Gladiator Exoskeleton [BC/ID](Sqd4)
-BA	Gladiator Exoskeleton [BC/ID](Sqd5)
-BA	Gladiator Exoskeleton [BC/ID](Sqd6)
 BM	Goliath GOL-1M
 BM	Grand Titan T-IT-N10X
 BM	Grand Titan T-IT-N10Y
@@ -1186,32 +1164,12 @@ BA	Grenadier Battle Armor (Hunter-Killer) [MagShot](Sqd6)
 BA	Grenadier Battle Armor (Hunter-Killer) [NARC](Sqd4)
 BA	Grenadier Battle Armor (Hunter-Killer) [NARC](Sqd5)
 BA	Grenadier Battle Armor (Hunter-Killer) [NARC](Sqd6)
-BA	Grenadier Battle Armor [Flamer](Sqd4)
-BA	Grenadier Battle Armor [Flamer](Sqd5)
-BA	Grenadier Battle Armor [Flamer](Sqd6)
-BA	Grenadier Battle Armor [Heavy Flamer](Sqd4)
-BA	Grenadier Battle Armor [Heavy Flamer](Sqd5)
-BA	Grenadier Battle Armor [Heavy Flamer](Sqd6)
-BA	Grenadier Battle Armor [LRR](Sqd4)
-BA	Grenadier Battle Armor [LRR](Sqd5)
-BA	Grenadier Battle Armor [LRR](Sqd6)
-BA	Grenadier Battle Armor [MagShot](Sqd4)
-BA	Grenadier Battle Armor [MagShot](Sqd5)
-BA	Grenadier Battle Armor [MagShot](Sqd6)
-BA	Grenadier Battle Armor [TAG](Sqd4)
-BA	Grenadier Battle Armor [TAG](Sqd5)
-BA	Grenadier Battle Armor [TAG](Sqd6)
 BM	Griffin GRF-1M
 BM	Grotesque (Mongrel) Prime
-CV	Ground Car
-CV	Gun Trailer (Artillery/AA)
-CV	Gun Trailer (Sniper Cannon)
 BM	Gunsmith CH11-NG-A
 BM	Hammerhead 2
 IM	Harvester Ant KIC-3M AgroMech (MG)
-IM	Harvester Ant KIC-3M AgroMech MOD
 IM	Harvester Ant KIC-3M-B AgroMech (LRM)
-IM	Harvester Ant KIC-3M-B AgroMech MOD
 BM	Hatchetman HCT-3FX
 BM	Hatchetman HCT-3FY
 BM	Havoc HVC-P7
@@ -1229,15 +1187,12 @@ CI	Horse Platoon (Generic) (Riot Police 2400+)
 CI	Horse Squad (Generic) (Rifle 2200+)
 CI	Horse Squad (Generic) (Rifle Light 2200+)
 CV	Hover Tank
-BM	Huron Warrior HUR-WO-RX4
 BM	Icarus II ICR-2X
-IM	Inquisitor II ITW-200
 CV	J-27 Ordnance Transport (RISC)
 CV	J-27 Trailer (RISC) (Decoy)
 CV	J-27 Trailer (RISC) (Homing)
 BM	Javelin JVN-10F (Shinto)
 BM	Javelin JVN-10U
-CV	Jeep
 BM	Jenner JR7-Y
 CI	Jump Contubernium (MHAF) (Command 3049+)
 CI	Jump Contubernium (MHAF) (Command)
@@ -1338,8 +1293,6 @@ BM	Kintaro KTO-22
 BA	Kishi Ceremonial Armor (Sqd4)
 BA	Kishi Ceremonial Armor (Sqd5)
 BA	Kishi Ceremonial Armor (Sqd6)
-CV	Koryu Submarine (Civilian)
-CV	Koryu Submarine (Military)
 BM	Kraken-XR
 BM	Legionnaire LGN-2K-RISC
 BM	Locust LCT-1E2
@@ -1347,9 +1300,6 @@ BM	Locust LCT-1P
 BM	Locust LCT-1Y
 BM	Locust LCT-1Y2
 BM	Longbow LGB-0W (Vijay)
-BA	Longinus C Battle Armor [MMR](Sqd4)
-BA	Longinus C Battle Armor [MMR](Sqd5)
-BA	Longinus C Battle Armor [MMR](Sqd6)
 BA	Machina Domini Interface Armor (Sqd1)
 BM	Mackie MSK-9HKR 'Kill-Roy's Little Buddy'
 BM	Mad Cat III (Dark Age RS)
@@ -1363,7 +1313,6 @@ BM	Marauder MAD-3D (Sanchez)
 BM	Marauder MAD-3H
 BM	Marauder MAD-3J
 BM	Marauder MAD-3V
-CV	Marsden MBT II (Primitive)
 CV	MASH Truck (Small)
 CI	Mechanized Hover Century (MHAF) (LRM)
 CI	Mechanized Hover Platoon (AFFS) (Gauss 3067+)
@@ -1618,8 +1567,6 @@ CV	Mobile Long Tom Artillery (+Carriages)(Unofficial)
 CV	Mobile Long Tom Artillery LT-MOB-25 (Ammunition Carriage)
 CV	Mobile Long Tom Artillery LT-MOB-25 (Support Carriage)
 BM	Mongoose MON-66GX
-CV	Moray Heavy Attack Submarine
-CV	Moray Heavy Attack Submarine (Original)
 CI	Motorized demi-I (ComGuards) (Laser)
 CI	Motorized demi-I (Domini) (Laser Scout)
 CI	Motorized demi-I (Domini) (MG)
@@ -1759,7 +1706,6 @@ CI	Motorized Triplus Contubernium (MHAF) (Rifle 3049+)
 CI	Motorized Triplus Contubernium (MHAF) (SRM 3049+)
 BA	Nighthawk PA(L) Mk. XXX (Bounty Hunter)(Non-Functional)
 BA	Nighthawk PA(L) Mk. XXX(Bounty Hunter)(Restored)
-CV	Nike Air Defense Platform
 BM	Omega SHP-4X
 BM	Orion (Kerensky)
 BM	Orion ON1-KA
@@ -1770,15 +1716,10 @@ BA	PAB-28 Sniper Suit (Sqd5)
 BA	PAB-28 Sniper Suit (Sqd6)
 CV	Packrat LRPV PKR-T5 (TOC)
 BM	Panther PNT-9Rh
-IM	Patron LoaderMech
-IM	Patron PTN-2M MilitiaMech
-CV	Phalanx Support Tank (Production)
 BM	Phoenix Hawk 'Hammer Hawk' PXH-1S
 BM	Phoenix Hawk PXH-1GU 'Special'
 BM	Phoenix Hawk PXH-1T
 BM	Phoenix Hawk PXH-1VC
-IM	Powerman SC XI-M LoaderMech MOD
-IM	Powerman SC XI-M-B LoaderMech MOD
 BA	Purifier Battle Armor Terra [AP Gauss](Sqd4)
 BA	Purifier Battle Armor Terra [AP Gauss](Sqd5)
 BA	Purifier Battle Armor Terra [AP Gauss](Sqd6)
@@ -1801,7 +1742,6 @@ BM	Rifleman RFL-3K 'Cool Head'
 BM	Rifleman RFL-3N (Legend Killer 2)
 BM	Rifleman RFL-4D (Cyrus)
 IM	Rock Hound AM-PRM-RH7 'Rock Possum' ProspectorMech
-CV	Rommel Tank (Howitzer) Production
 BM	Roughneck RGH-1A
 BM	Roughneck RGH-1B
 BM	Roughneck RGH-1C
@@ -1810,22 +1750,10 @@ BM	Roughneck RGH-3A
 BM	Roughneck RGH-BLT Bolt
 BM	Roughneck RGH-PH Powerhouse
 BM	Roughneck RGH-R Reaver
-BA	Salrilla Exoskeleton [Mine Clearance](Sqd4)
-BA	Salrilla Exoskeleton [Mine Clearance](Sqd5)
-BA	Salrilla Exoskeleton [Mine Clearance](Sqd6)
-BA	Salrilla Exoskeleton [Salvage Arm](Sqd4)
-BA	Salrilla Exoskeleton [Salvage Arm](Sqd5)
-BA	Salrilla Exoskeleton [Salvage Arm](Sqd6)
 BM	Scorpion SCP-1A
 BM	Scorpion SCP-1B
 BM	Shadow Hawk SHD-2H (Berkowitz)
-BA	Shen Long Battle Armor [David Light Gauss](Sqd4)
-BA	Shen Long Battle Armor [David Light Gauss](Sqd5)
-BA	Shen Long Battle Armor [David Light Gauss](Sqd6)
 BM	Sidewinder Prime
-BA	Simian Battle Armor [Heavy MG](Sqd4)
-BA	Simian Battle Armor [Heavy MG](Sqd5)
-BA	Simian Battle Armor [Heavy MG](Sqd6)
 CV	SM5 Field Commander Prime
 BM	Starhawk Prime
 BM	Stinger STG-3Y
@@ -1872,7 +1800,6 @@ BM	Tian-Zong TNZ-N5
 BM	Tian-Zong TNZ-N6
 BM	Titan TI-1Ak 'Highshooter'
 IM	Uni ATAE-70 ArtilleryMech
-IM	Uni ATAE-70 MilitiaMech
 BM	UrbanKnight UM-DKX
 BM	Urbanmaster UM-S60
 BM	UrbanMech LAM S-UM-1XLA

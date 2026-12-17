@@ -427,6 +427,21 @@ describe('matching unit-list entries to MUL units by name (ADR 0012)', () => {
     expect(pairs([entry('a', 'Scarecrow', 'UCU-F4r'), entry('b', 'Scarecrow', "UCU-F4r 'Hobbled'")], [mul('1', 'Scarecrow', 'UCU-F4r')])).toEqual({ a: '1' })
   })
 
+  it('reads battle armor weapons as the MUL writes them, either name of a unit listed under two, and support vehicles', () => {
+    expect(pairs([
+      entry('a', 'Simian Battle Armor', '[Heavy MG](Sqd4)', 'BA'),
+      entry('b', 'Grenadier Battle Armor', '[TAG](Sqd5)', 'BA'),
+      entry('c', 'Crosscut', 'ED-X2M LoggerMech MOD', 'IM'),
+      entry('d', 'Crosscut', 'ED-X2 (Flamer)', 'IM'),
+      entry('e', 'Koryu Submarine', '(Military)', 'CV'),
+    ], [
+      mul('1', 'Simian Battle Armor', '[HMG] (Sqd4)', 2),
+      mul('2', 'Grenadier Battle Armor', '[SRM/TAG] (Sqd5)', 2),
+      mul('3', 'Crosscut', 'ED-X2M LoggerMech MOD / ED-X2 (Flamer)', 7),
+      mul('4', 'Koryu Submarine', '(Military)', 9),
+    ])).toEqual({ a: '1', b: '2', c: '3', d: '3', e: '4' })
+  })
+
   describe('generic infantry', () => {
     const ci = (id: string, chassis: string, model: string, pv: number, tons: number): Entry => ({ id, chassis, model, type: 'CI', pv, tons })
     const platoon = (id: string, n: string, m: string, pv: number, ton: number): MulUnit => ({ id, n, m, t: 6, pv, ton })
