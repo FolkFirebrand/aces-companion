@@ -426,6 +426,37 @@ describe('matching unit-list entries to MUL units by name (ADR 0012)', () => {
     // An exact match takes the MUL unit first, so a looser one can't.
     expect(pairs([entry('a', 'Scarecrow', 'UCU-F4r'), entry('b', 'Scarecrow', "UCU-F4r 'Hobbled'")], [mul('1', 'Scarecrow', 'UCU-F4r')])).toEqual({ a: '1' })
   })
+
+  describe('generic infantry', () => {
+    const ci = (id: string, chassis: string, model: string, pv: number, tons: number): Entry => ({ id, chassis, model, type: 'CI', pv, tons })
+    const platoon = (id: string, n: string, m: string, pv: number, ton: number): MulUnit => ({ id, n, m, t: 6, pv, ton })
+
+    it('reads the MUL’s army tags and weapon names as MegaMek writes them', () => {
+      expect(pairs([
+        ci('a', 'Foot Platoon (FWLM)', '(Laser 3035+)', 13, 2.5),
+        ci('b', 'Jump Platoon (AFFS)', '(Rifle 3067+)', 11, 3.5),
+        ci('c', 'Clan Foot Point', '(SRM Basic)', 9, 2.5),
+        ci('d', 'Clan Foot Point', '(SRM)', 11, 2.5),
+        ci('e', 'Foot Platoon (Taurian 3047+)', '(LRM)', 9, 3),
+      ], [
+        platoon('1', 'Foot Platoon (FW3035+)', '(Rifle, Energy)', 13, 3),
+        platoon('2', 'Jump Platoon (FS3067+)', '(Rifle, Ballistic)', 11, 4),
+        platoon('3', 'Clan Foot Point (Basic)', '(SRM)', 9, 3),
+        platoon('4', 'Foot Platoon, Taurian', '(LRM)', 9, 3),
+      ])).toEqual({ a: '1', b: '2', c: '3', e: '4' })
+    })
+
+    it('picks the size of a Marian platoon closest in PV and tons, and none on a tie', () => {
+      const contubernia = [ci('a', 'Foot Duplus Contubernium (MHAF)', '(MG)', 5, 2), ci('b', 'Foot Triplus Contubernium (MHAF)', '(MG)', 7, 3)]
+      expect(pairs(contubernia, [platoon('1', 'Foot Platoon, Marian', '(1/4) (MG)', 7, 3)])).toEqual({ b: '1' })
+      expect(pairs(contubernia, [platoon('1', 'Foot Platoon, Marian', '(1/4) (MG)', 6, 2.5)])).toEqual({})
+    })
+
+    it('gives a Level I to both of MegaMek’s identical ComStar and Word of Blake copies', () => {
+      expect(pairs([ci('a', 'Foot demi-I (ComGuards)', '(SRM)', 9, 2), ci('b', 'Foot demi-I (WOBM)', '(SRM)', 9, 2)],
+        [platoon('1', 'Foot Level I', '(1/2) (SRM)', 9, 2)])).toEqual({ a: '1', b: '1' })
+    })
+  })
 })
 
 describe('linking a custom unit to the unit list (#37)', () => {

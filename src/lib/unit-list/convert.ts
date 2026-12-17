@@ -115,6 +115,8 @@ export interface MulUnit {
   /** MUL unit type id. */
   t: number
   pv: number
+  /** Tons. */
+  ton?: number
 }
 
 /** The MUL data the build reads, as saved in data/mul/ (ADR 0012). */
@@ -196,6 +198,53 @@ export const MUL_ALIASES: Record<string, string> = {
   'Browning Mobile HQ|(Half Track)': 'Browning Mobile Headquarters|(Half-Track)',
   'Gauss-Buster|MilitiaMech': 'Gauss-Buster|MillitiaMech',
   'Sokar Urban Combat Unit|': 'Sokar Urban Combat Tank|',
+  // Infantry MegaMek names by the unit the MUL names it after.
+  'Ceremonial Guard|Caesar\'s Royal Guard; Marion Hegemony': 'Hegemony Ceremonial Guard|(1/4)',
+  'Ceremonial Guard|Otomo Guard': 'Otomo Ceremonial Guard|',
+  'Clan Foot Infantry|Ad Hoc Point': 'Ad Hoc Clan Foot Infantry|',
+  'Foot Ballistic Rifle|Hastati V': 'Foot Ballistic Rifle Infantry|',
+  'Heavy Jump Infantry|DEST Heavy Response Platoon': 'DEST Heavy Jump Infantry|',
+  'Heavy Jump Infantry|Royal Gurkha Battalion': 'Heavy Jump Infantry|',
+  'Manei Domini Attack Squad|\'Tau Zombie\'': 'Tau Zombie|',
+  'Manei Domini Recon Squad|\'Tau Wraith\'': 'Tau Wraith|',
+  'Minesweepers|Thirty-fifth Cluster Support Force; Red Chasseurs': 'Minesweeper Infantry|',
+  'Mountaineer|45th Cerulean Mountain Infantry; 3rd Davion Guards': 'Mountaineer Infantry|',
+  'Skaret Assassins|JàrnFòlk': 'Assassin|',
+  'Space Marine|Com Guards Warship Fleet Marine': 'Space Marines|',
+}
+
+// Generic infantry, which the two name differently: the MUL's "Foot Platoon (FW3035+) (Rifle, Energy)" is MegaMek's
+// "Foot Platoon (FWLM) (Laser 3035+)", and its "Foot Platoon, Marian (1/4)" one of MegaMek's Marian contubernia.
+const INFANTRY_MOTIVE = '(Foot|Jump|Motorized|Mechanized (?:Hover|Tracked|Wheeled))'
+const MUL_INFANTRY = new RegExp(`^(Clan )?${INFANTRY_MOTIVE} (Platoon|Point|Level I)(?:, (Marian|Taurian)(?: (\\d{4})\\+)?)?(?: \\((FedCom|FS3067\\+|FW3035\\+|Basic|Advanced)\\))?$`)
+const MEGAMEK_INFANTRY = new RegExp(`^(Clan )?${INFANTRY_MOTIVE} (?:Platoon|Point|Squad|Level I|demi-I|Century|(?:Duplus |Triplus )?Contubernium)(?: \\(([A-Za-z]+)(?: (\\d{4})\\+)?\\))?$`)
+/** The MUL's tags for one army's platoons, as MegaMek names the army. Its year for them varies by weapon. */
+const MUL_INFANTRY_ARMIES: Record<string, string> = { FedCom: 'LCAF', 'FS3067+': 'AFFS', 'FW3035+': 'FWLM', Marian: 'MHAF', Taurian: 'Taurian' }
+/** MegaMek keeps ComStar's and the Word of Blake's Level I's apart; the MUL has one for both. */
+const MEGAMEK_LEVEL_I_ARMIES = ['ComGuards', 'WOBM', 'Domini']
+const MUL_INFANTRY_WEAPONS: Record<string, string> = { 'Rifle, Ballistic': 'Rifle', 'Rifle, Energy': 'Laser', Flamers: 'Flamer' }
+
+/** Motive, army, weapon and Clan grade, as one key, and the year ('*' for any). */
+interface InfantryKey { key: string; year: string }
+
+function mulInfantryKey(u: MulUnit): InfantryKey | null {
+  const name = u.n.match(MUL_INFANTRY)
+  const weapon = (u.m ?? '').replace(/\(1\/[24]\)/, '').trim().match(/^\((.+)\)$/)
+  if (!name || !weapon) return null
+  const [, clan, motive, size, place, year, tag] = name
+  const grade = tag === 'Basic' || tag === 'Advanced' ? tag : ''
+  const army = MUL_INFANTRY_ARMIES[place ?? (grade ? '' : tag ?? '')] ?? (size === 'Level I' ? 'Level I' : '')
+  const anyYear = size === 'Level I' || (!place && !grade && !!tag)
+  return { key: [clan ?? '', motive, army, MUL_INFANTRY_WEAPONS[weapon[1]] ?? weapon[1], grade].join('|'), year: anyYear ? '*' : year ?? '' }
+}
+
+function megamekInfantryKey(e: Pick<UnitListEntry, 'chassis' | 'model'>): InfantryKey | null {
+  const name = e.chassis.match(MEGAMEK_INFANTRY)
+  const weapon = e.model.match(/^\((.+?)(?: (Basic|Advanced))?(?: (\d{4})\+?)?\)$/)
+  if (!name || !weapon) return null
+  const [, clan, motive, army, armyYear] = name
+  const key = [clan ?? '', motive, army && MEGAMEK_LEVEL_I_ARMIES.includes(army) ? 'Level I' : army ?? '', weapon[1], weapon[2] ?? '']
+  return { key: key.join('|'), year: armyYear ?? weapon[3] ?? '' }
 }
 
 /**
@@ -203,9 +252,13 @@ export const MUL_ALIASES: Record<string, string> = {
  * model; chassis and model run together; an alias; models without nicknames; Battle Armor named with "Battle
  * Armor", and ProtoMechs without "ProtoMech" or "Ultraheavy"; then a chassis the MUL lists without a model, when
  * only one entry has that chassis. A pass only pairs an entry with a MUL unit no earlier pass took, and only when
- * exactly one entry and one MUL unit want each other.
+ * exactly one entry and one MUL unit want each other. Last, generic infantry by its name read both ways; where
+ * MegaMek has more than one size of the platoon, the one closest in PV and tons, and none on a tie.
  */
-export function matchMulUnits(entries: Pick<UnitListEntry, 'id' | 'chassis' | 'model' | 'type'>[], mulUnits: MulUnit[]): Map<string, MulUnit> {
+export function matchMulUnits(
+  entries: (Pick<UnitListEntry, 'id' | 'chassis' | 'model' | 'type'> & Partial<Pick<UnitListEntry, 'pv' | 'tons'>>)[],
+  mulUnits: MulUnit[],
+): Map<string, MulUnit> {
   type Entry = (typeof entries)[number]
   const chassisCount = new Map<string, number>()
   for (const e of entries) chassisCount.set(`${e.type}|${nameKey(e.chassis)}`, (chassisCount.get(`${e.type}|${nameKey(e.chassis)}`) ?? 0) + 1)
@@ -258,6 +311,28 @@ export function matchMulUnits(entries: Pick<UnitListEntry, 'id' | 'chassis' | 'm
       taken.add(mulId)
     }
   }
+
+  const infantry = new Map<string, (Entry & { year: string })[]>()
+  for (const e of entries) {
+    const key = e.type === 'CI' && !matched.has(e.id) ? megamekInfantryKey(e) : null
+    if (key) infantry.set(key.key, [...(infantry.get(key.key) ?? []), { ...e, year: key.year }])
+  }
+  const claims = new Map<string, MulUnit[]>()
+  for (const u of mulUnits) {
+    const key = !taken.has(u.id) && MUL_TYPES.CI.includes(u.t) ? mulInfantryKey(u) : null
+    if (!key) continue
+    const sameName = infantry.get(key.key) ?? []
+    let candidates = sameName.filter(e => key.year === '*' || e.year === key.year)
+    // The MUL's Taurian platoons have no year; MegaMek has some only as its 3047+ ones.
+    if (!candidates.length && key.key.split('|')[2] === 'Taurian') candidates = sameName
+    const distance = (e: Entry) => (u.pv ? Math.abs(u.pv - (e.pv ?? 0)) : 0) + Math.abs((u.ton ?? 0) - (e.tons ?? 0))
+    const best = Math.min(...candidates.map(distance))
+    const closest = candidates.filter(e => distance(e) === best)
+    // A tie is fine only between MegaMek's identical ComStar and Word of Blake copies: both take the MUL unit.
+    if (closest.some(e => e.model !== closest[0].model || e.pv !== closest[0].pv || e.tons !== closest[0].tons)) continue
+    for (const e of closest) claims.set(e.id, [...(claims.get(e.id) ?? []), u])
+  }
+  for (const [id, [u, ...others]] of claims) if (!others.length) matched.set(id, u)
   return matched
 }
 

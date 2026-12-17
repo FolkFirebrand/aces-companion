@@ -5,9 +5,10 @@
 //   npm run build:unit-list -- --input units.json uses a catalog file already downloaded
 //   add --mm-data-sha <commit> to pin the unit icons to a given mm-data commit (default: its latest)
 //
-// Writes public/unit-list/units-<catalog version>-<mm-data commit>-<MUL version>.json (CC BY-NC-SA 4.0, with LICENSE.txt beside it),
+// Writes public/unit-list/units-<catalog version>-<mm-data commit>-<MUL version>-<contents>.json (CC BY-NC-SA 4.0, with LICENSE.txt beside it),
 // src/lib/unit-list/manifest.ts, which tells the app which file to load, and data/mul/unmatched.txt, the units not
 // found on the MUL. Commit all of them.
+import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -76,7 +77,9 @@ const file = {
 
 mkdirSync(outDir, { recursive: true })
 for (const old of readdirSync(outDir).filter(f => /^units-.*\.json$/.test(f))) rmSync(join(outDir, old))
-const fileName = `units-${catalogVersion}-${iconsCommit.slice(0, 7)}-${mulVersion.slice(0, 7)}.json`
+// The app caches the list by file name, so the name changes whenever the units do, even from the same sources.
+const contents = createHash('sha256').update(JSON.stringify([file.factions, units])).digest('hex').slice(0, 7)
+const fileName = `units-${catalogVersion}-${iconsCommit.slice(0, 7)}-${mulVersion.slice(0, 7)}-${contents}.json`
 writeFileSync(join(outDir, fileName), JSON.stringify(file))
 writeFileSync(join(outDir, 'LICENSE.txt'), `The unit list in this folder is derived from MegaMek Data
 (https://github.com/MegaMek/mm-data), (C) The MegaMek Team, via MegaMek's generated
