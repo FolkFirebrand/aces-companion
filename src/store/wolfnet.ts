@@ -10,12 +10,13 @@ import { SKILL_BOUNDS, cardUnit, matchUnits, unitFromListEntry } from '@/lib/wol
 import type { ArtilleryKind, MatchRole, TerrainOption, WnDeployment, WnForce, WnMatch, WnSetup, WnSide } from '@/lib/wolfnet/types'
 import { BLANK_SETUP, nextRollAttempt, sideSetup, terrainRoll } from '@/lib/wolfnet/setup'
 import type { MatchMessage } from '@/lib/wolfnet/sync'
+import { migrateForce, migrateSide } from '@/lib/wolfnet/migrate'
 
 const now = () => new Date().toISOString()
 
 function blankForce(name: string, oneOff: boolean): WnForce {
   return {
-    id: uuidv4(), name, era: null, faction: null, generalList: null, units: [], artillery: [], deployments: [],
+    id: uuidv4(), name, era: null, faction: null, units: [], artillery: [], deployments: [],
     ...(oneOff ? { oneOff } : {}),
     createdAt: now(), updatedAt: now(),
   }
@@ -40,7 +41,7 @@ interface WolfnetState {
   setPlayerName: (name: string) => void
   /** A 350 PV tournament force, or a 250 PV one-off force. Returns its id. */
   createForce: (name?: string, oneOff?: boolean) => string
-  updateForce: (forceId: string, change: Partial<Pick<WnForce, 'name' | 'era' | 'faction' | 'generalList'>>) => void
+  updateForce: (forceId: string, change: Partial<Pick<WnForce, 'name' | 'era' | 'faction'>>) => void
   deleteForce: (forceId: string) => void
   addUnit: (forceId: string, entry: UnitListEntry) => void
   /** Adds several units at once, e.g. from an uploaded force file. */
@@ -303,7 +304,18 @@ export const useWolfnetStore = create<WolfnetState>()(
     }),
     {
       name: 'aces-wolfnet',
-      version: 1,
+      version: 2,
+      // Version 2 saves eras by MUL id and factions by their MUL names, with no General List (ADR 0012).
+      migrate: (persistedState: unknown, fromVersion: number) => {
+        const state = persistedState as Pick<WolfnetState, 'playerId' | 'playerName' | 'forces' | 'match'>
+        if (fromVersion >= 2) return state
+        const match = state.match && {
+          ...state.match,
+          me: migrateSide(state.match.me),
+          opponent: state.match.opponent && migrateSide(state.match.opponent),
+        }
+        return { ...state, forces: (state.forces ?? []).map(migrateForce), match }
+      },
     },
   ),
 )

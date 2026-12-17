@@ -1,0 +1,21 @@
+{
+  "source": "https://masterunitlist.battletech.com",
+  "version": "b64df7c97475-c849d41902cd-b7b4c17a4e4f-96eb55762723",
+  "files": {
+    "abilities": "abilities.ada89a486028.json",
+    "availability": "availability.c849d41902cd.json",
+    "eras": "eras.b7b4c17a4e4f.json",
+    "factions": "factions.96eb55762723.json",
+    "manufacturers": "manufacturers.8c430e706711.json",
+    "map-worlds": "map-worlds.d0d5a1cd3332.csv",
+    "map-worlds-featured": "map-worlds-featured.986f8a7824aa.csv",
+    "map-worlds-legend": "map-worlds-legend.b87bfc57a73c.csv",
+    "map-worlds-provenance": "map-worlds-provenance.d94d4239aaa6.csv",
+    "roles": "roles.7b1154467bfb.json",
+    "technologies": "technologies.05d84fc28b3a.json",
+    "unit_sub_types": "unit_sub_types.4a4a027490ec.json",
+    "unit_types": "unit_types.2f2b7a042a42.json",
+    "units": "units.b64df7c97475.json"
+  },
+  "fetchedAt": "2026-12-16T17:09:00.393Z"
+}

@@ -2,9 +2,11 @@ import { checkDeployment, checkForce, forceLimits, forcePv, importedUnits, margi
 import { newMatchCode, normalizeMatchCode } from '@/lib/wolfnet/codes'
 import { SCENARIOS, TABLE, placements, rollScenario, scenarioByNumber, standUpFightPoints } from '@/lib/wolfnet/scenarios'
 import { publicSide } from '@/lib/wolfnet/sync'
+import { migrateForce, migrateSide } from '@/lib/wolfnet/migrate'
 import { BLANK_SETUP, matchColors, nextToPlace, pieceOwner, sideSetup, terrainOrder, terrainRoll } from '@/lib/wolfnet/setup'
 import type { WnSetup } from '@/lib/wolfnet/types'
 import { useWolfnetStore } from '@/store/wolfnet'
+import { ERAS } from '@/lib/unit-list/convert'
 import type { UnitListEntry, UnitListFaction } from '@/lib/unit-list/convert'
 import type { WnForce, WnSide, WnUnit } from '@/lib/wolfnet/types'
 
@@ -21,7 +23,7 @@ function unit(over: Partial<UnitListEntry> = {}, skill = 4): WnUnit {
 }
 
 function force(units: WnUnit[], over: Partial<WnForce> = {}): WnForce {
-  return { id: 'f', name: 'Test', era: 5, faction: 'Clan Wolf', generalList: null, units, artillery: [], deployments: [], createdAt: '', updatedAt: '', ...over }
+  return { id: 'f', name: 'Test', era: 5, faction: 'Clan Wolf', units, artillery: [], deployments: [], createdAt: '', updatedAt: '', ...over }
 }
 
 describe('PV at Skill', () => {
@@ -87,28 +89,26 @@ describe('Force construction', () => {
     expect(problems).toMatch(/DRO/)
   })
 
-  it('checks faction, era, Unique and Extinct from the unit list', () => {
-    const factions: UnitListFaction[] = [
-      { name: 'Clan Wolf', group: 'IS Clan' }, { name: 'IS Clan General', group: 'IS Clan' },
-      { name: 'Unique', group: 'Other' }, { name: 'Extinct', group: 'Other' },
-    ]
-    const era = 1 << 5
-    const wolf = entry({ id: 'W', chassis: 'W', factions: [[0, era]] })
-    const general = entry({ id: 'G', chassis: 'G', factions: [[1, era]] })
-    const elsewhere = entry({ id: 'X', chassis: 'X', factions: [[0, 1 << 6]] })
-    const unique1 = entry({ id: 'U1', chassis: 'U1', factions: [[0, era], [2, era]] })
-    const unique2 = entry({ id: 'U2', chassis: 'U2', factions: [[0, era], [2, era]] })
-    const extinct = entry({ id: 'E', chassis: 'E', factions: [[0, era], [3, era]] })
-    const all = [wolf, general, elsewhere, unique1, unique2, extinct]
+  it('checks availability to the faction in the era, as the MUL gives it (ADR 0012)', () => {
+    const factions: UnitListFaction[] = [{ name: 'Clan Wolf', group: 'Clan' }, { name: 'Clan Jade Falcon', group: 'Clan' }]
+    const bit = (eraId: number) => 1 << ERAS.findIndex(e => e.id === eraId)
+    const CLAN_INVASION = 4
+    const wolf = entry({ id: 'W', chassis: 'W', factions: [[0, bit(CLAN_INVASION)]] })
+    const falcon = entry({ id: 'F', chassis: 'F', factions: [[1, bit(CLAN_INVASION)]] })
+    // Extinct by the Clan Invasion: the MUL lists no faction for it then.
+    const extinct = entry({ id: 'E', chassis: 'E', factions: [[0, bit(2)]] })
+    const unknown = entry({ id: 'N', chassis: 'N' })
+    const all = [wolf, falcon, extinct, unknown]
     const list = { entries: new Map(all.map(e => [e.id, e])), factions }
     const units = all.map(e => unitFromListEntry(e, e.id))
 
-    const withGeneral = checkForce(force(units, { generalList: 'IS Clan General' }), list).problems.join('\n')
-    expect(withGeneral).not.toMatch(/^[WG] .* isn't/m)
-    expect(withGeneral).toMatch(/^X .* isn't available/m)
-    expect(withGeneral).toMatch(/2 Unique units/)
-    expect(withGeneral).toMatch(/^E .* is extinct/m)
-    expect(checkForce(force(units), list).problems.join('\n')).toMatch(/^G .* isn't available/m)
+    const check = checkForce(force(units, { era: CLAN_INVASION }), list)
+    expect(check.problems).toEqual([
+      "F AS7-D isn't available to Clan Wolf in the Clan Invasion era.",
+      "E AS7-D isn't available to Clan Wolf in the Clan Invasion era.",
+    ])
+    expect(check.notes).toContainEqual('No faction data for N AS7-D: check them on the MUL by hand.')
+    expect(checkForce(force(units, { era: 99 }), list).problems).toContainEqual('Choose an era and a faction for the force.')
   })
 })
 
@@ -409,5 +409,32 @@ describe('Match sync', () => {
     const me = useWolfnetStore.getState().match!.me
     const sent = publicSide({ ...me, setup: { ...sideSetup(me), revealed: true } })
     expect(sent.battle.units.x).toEqual({ committed: expect.objectContaining({ armor: 0 }), notes: '', destroyedRound: undefined })
+  })
+})
+
+describe('saved forces move onto the MUL’s eras and factions (ADR 0012)', () => {
+  const saved = (era: number | null, faction: string | null) =>
+    ({ ...force([]), era, faction, generalList: 'IS Clan General' }) as unknown as Parameters<typeof migrateForce>[0]
+
+  it('turns an old era position into its MUL era id, and clears the Republic Age, which is now two eras', () => {
+    expect(migrateForce(saved(0, null)).era).toBe(1)
+    expect(migrateForce(saved(3, null)).era).toBe(11)
+    expect(migrateForce(saved(5, null)).era).toBe(4)
+    expect(migrateForce(saved(8, null)).era).toBeNull()
+    expect(migrateForce(saved(10, null)).era).toBe(13)
+    expect(migrateForce(saved(null, null)).era).toBeNull()
+  })
+
+  it('renames factions the MUL renamed, clears ones it split, and drops the General List', () => {
+    expect(migrateForce(saved(0, 'Free Worlds League (Duchy of Andurien)')).faction).toBe('Duchy of Andurien (FWL)')
+    expect(migrateForce(saved(0, 'Escorpión Imperio')).faction).toBe('Scorpion Empire')
+    expect(migrateForce(saved(0, 'Star League (Clan Wolf)')).faction).toBeNull()
+    expect(migrateForce(saved(0, 'Clan Wolf')).faction).toBe('Clan Wolf')
+    expect(migrateForce(saved(0, null))).not.toHaveProperty('generalList')
+  })
+
+  it('migrates both sides of a match in progress too', () => {
+    const side = { playerId: 'p', era: 8, faction: 'Rim Worlds Republic - Home Guard' } as unknown as WnSide
+    expect(migrateSide(side)).toMatchObject({ era: null, faction: 'Rim Worlds Republic' })
   })
 })

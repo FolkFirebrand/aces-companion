@@ -135,8 +135,8 @@ describe('Snowblind Opposing Forces', () => {
     expect(bookForceTemplates(units, ENTRIES).missing).toEqual([])
   })
 
-  // 09, 12, 13, 14 and 17 print totals that don't add up.
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 15, 16, 18, 19, 20])('sortie %i adds up to the book’s PV, force by force', n => {
+  // 09, 12, 13 and 17 print totals that don't add up.
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 14, 15, 16, 18, 19, 20])('sortie %i adds up to the book’s PV, force by force', n => {
     for (const g of groups(n)) expect(bookForcePv(g.units, ENTRIES)).toBe(g.bookPv)
   })
 

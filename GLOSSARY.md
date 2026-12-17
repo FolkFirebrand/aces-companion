@@ -101,10 +101,10 @@ A unit entered by hand rather than picked from the unit list, e.g. a homebrew de
 _Avoid_: Typed-in unit, manual unit
 
 **Era**:
-A span of BattleTech history used to filter the unit list, named and dated as on Sarna (e.g. Clan Invasion, 3050–3061).
+A span of BattleTech history used to filter the unit list, named and dated as on the Master Unit List (e.g. Clan Invasion, 3050–3061; ADR 0012).
 
 **Faction**:
-A power a unit-list unit is available to in a given era, e.g. Federated Suns or Clan Wolf (ADR 0008).
+A power a unit-list unit is available to in a given era, as the Master Unit List names and groups them, e.g. Federated Suns or Clan Wolf (ADR 0012).
 
 **Play Mode**:
 The "Play the Sortie" screen where the battle is tracked on Alpha Strike Cards, round by round. Marks stay pending until applied to a card or until the round ends.
@@ -179,7 +179,7 @@ _Avoid_: Legacy SP, imported SP
 The tournament module beside the campaign, following the community AS350 tournament rules. Terms follow those rules.
 
 **Wolfnet Force**:
-The up-to-350 PV collection of units a player brings to a Wolfnet event, from one faction (and its General List) in one era. Kept apart from any campaign's Player Force.
+The up-to-350 PV collection of units a player brings to a Wolfnet event, from one faction in one era, as the Master Unit List gives their availability. Kept apart from any campaign's Player Force.
 _Avoid_: Army (the rules' old word), list
 
 **Deployment**:

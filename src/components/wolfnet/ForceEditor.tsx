@@ -3,10 +3,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useWolfnetStore } from '@/store/wolfnet'
-import { ERAS } from '@/lib/unit-list/convert'
+import { ERAS, eraById } from '@/lib/unit-list/convert'
 import {
-  ARTILLERY, GENERAL_LISTS, SKILL_BOUNDS, TYPE_LIMITS, checkDeployment, checkForce,
-  defaultGeneralList, forceLimits, forcePv, importedUnits, playableFactions,
+  ARTILLERY, SKILL_BOUNDS, TYPE_LIMITS, checkDeployment, checkForce, forceLimits, forcePv, importedUnits,
 } from '@/lib/wolfnet/rules'
 import type { ListContext } from '@/lib/wolfnet/rules'
 import { importForce } from '@/lib/unit-list/import-force'
@@ -38,21 +37,15 @@ export function ForceEditor({ force }: { force: WnForce }) {
   const check = useMemo(() => checkForce(force, list ?? undefined), [force, list])
   const pv = forcePv(force.units, force.artillery)
   const limits = forceLimits(force)
-  const factions = useMemo(() => playableFactions(list?.factions ?? []), [list])
+  const factions = list?.factions ?? []
   const groups = [...new Set(factions.map(f => f.group))]
-  const pickerFactions = list
-    ? [force.faction, force.generalList].map(name => list.factions.findIndex(f => f.name === name)).filter(i => i >= 0)
-    : []
-
-  function setFaction(name: string) {
-    const faction = list?.factions.find(f => f.name === name)
-    store.updateForce(force.id, { faction: name || null, generalList: defaultGeneralList(faction?.group) })
-  }
+  const pickerFactions = list ? [list.factions.findIndex(f => f.name === force.faction)].filter(i => i >= 0) : []
+  const era = eraById(force.era)
 
   return (
     <>
       <FileHeader label={force.oneOff ? 'Wolfnet 350 · One-off force' : 'Wolfnet 350 · Force'} title={force.name || (force.oneOff ? 'New one-off force' : 'New force')}
-        summary={force.faction && force.era !== null ? `${force.faction} · ${ERAS[force.era].name}` : 'Choose an era and faction, then add units.'}>
+        summary={force.faction && era ? `${force.faction} · ${era.name}` : 'Choose an era and faction, then add units.'}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
           {check.problems.length === 0 ? <StatusTag tone="keyword">{force.oneOff ? 'Legal' : 'Tournament legal'}</StatusTag> : <StatusTag tone="hurt">{force.oneOff ? 'Not legal' : 'Not tournament legal'}</StatusTag>}
         </div>
@@ -65,25 +58,19 @@ export function ForceEditor({ force }: { force: WnForce }) {
               <TextInput id="wn-force-name" value={force.name} onChange={name => store.updateForce(force.id, { name })} placeholder="e.g. Third Battle Group" />
             </Field>
             <Field id="wn-era" label="Era" hint="Tournaments set the era for everyone.">
-              <Select id="wn-era" value={force.era === null ? '' : String(force.era)} onChange={v => store.updateForce(force.id, { era: v === '' ? null : Number(v) })}>
+              <Select id="wn-era" value={era ? String(era.id) : ''} onChange={v => store.updateForce(force.id, { era: v === '' ? null : Number(v) })}>
                 <option value="">Choose an era</option>
-                {ERAS.map((era, i) => <option key={era.name} value={i}>{era.name} ({era.from}–{era.to ?? ''})</option>)}
+                {ERAS.map(e => <option key={e.id} value={e.id}>{e.name} ({e.from}–{e.to})</option>)}
               </Select>
             </Field>
-            <Field id="wn-faction" label="Faction">
-              <Select id="wn-faction" value={force.faction ?? ''} onChange={setFaction}>
+            <Field id="wn-faction" label="Faction" hint="As the MUL names and groups them.">
+              <Select id="wn-faction" value={force.faction ?? ''} onChange={name => store.updateForce(force.id, { faction: name || null })}>
                 <option value="">{list ? 'Choose a faction' : 'Loading factions…'}</option>
                 {groups.map(group => (
                   <optgroup key={group} label={group}>
                     {factions.filter(f => f.group === group).map(f => <option key={f.name} value={f.name}>{f.name}</option>)}
                   </optgroup>
                 ))}
-              </Select>
-            </Field>
-            <Field id="wn-general" label="General List" hint="Check beside your faction's name on the MUL; some factions have none.">
-              <Select id="wn-general" value={force.generalList ?? ''} onChange={v => store.updateForce(force.id, { generalList: v || null })}>
-                <option value="">None (Blank General List)</option>
-                {GENERAL_LISTS.map(g => <option key={g} value={g}>{g}</option>)}
               </Select>
             </Field>
           </div>
@@ -130,7 +117,7 @@ export function ForceEditor({ force }: { force: WnForce }) {
             <div className="bg-surface border border-line p-3 flex flex-col gap-2">
               {/* Remounts when the faction or era changes, so its filters start from them. */}
               <UnitListPicker key={`${pickerFactions.join()}-${force.era}`} allTypes tapToAdd label="Add a unit from the unit list"
-                pvLeft={limits.pv - pv} preset={{ factions: pickerFactions, era: force.era ?? undefined }}
+                pvLeft={limits.pv - pv} preset={{ factions: pickerFactions, era: era?.id }}
                 onPick={entry => store.addUnit(force.id, entry)} countOf={entry => force.units.filter(u => u.unitListId === entry.id).length}
                 aside={<button type="button" className="field-label text-text-secondary underline" onClick={() => setAdding(false)}>Done adding</button>} />
             </div>
