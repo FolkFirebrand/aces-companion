@@ -49,10 +49,10 @@ export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUplo
   return (
     <>
       <button type="button" onClick={() => fileRef.current?.click()} className="min-h-touch field-label text-result"
-        title="A MegaMek .mul (e.g. from MekBay), a Unit Builder file, or a force file from this app">
+        title="A MegaMek .mul or MekBay CSV, a Unit Builder file, or a force file from this app">
         Upload a force file ›
       </button>
-      <input ref={fileRef} type="file" accept=".mul,.json,.xml,application/json" onChange={handleUpload} className="hidden" aria-hidden="true" tabIndex={-1} />
+      <input ref={fileRef} type="file" onChange={handleUpload} className="hidden" aria-hidden="true" tabIndex={-1} />
     </>
   )
 }
