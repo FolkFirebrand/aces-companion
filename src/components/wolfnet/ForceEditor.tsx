@@ -212,7 +212,7 @@ function Deployments({ force }: { force: WnForce }) {
   )
 }
 
-/** Adds the units of a force built elsewhere: a MegaMek .mul (e.g. from MekBay), a Unit Builder file, or an Aces force file. */
+/** Adds the units of a force built elsewhere: a MegaMek .mul or MekBay CSV, a Unit Builder file, or an Aces force file. */
 function ImportForceFile({ force, list }: { force: WnForce; list: ListContext | null }) {
   const { addUnits } = useWolfnetStore()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -237,12 +237,12 @@ function ImportForceFile({ force, list }: { force: WnForce; list: ListContext | 
   return (
     <>
       <DossierButton variant="secondary" disabled={!list} onClick={() => fileRef.current?.click()}
-        title="A MegaMek .mul (e.g. from MekBay), a Unit Builder file, or a force file from this app">
+        title="A MegaMek .mul or MekBay CSV, a Unit Builder file, or a force file from this app">
         {list ? 'Import force file' : 'Loading unit list…'}
       </DossierButton>
-      <input ref={fileRef} type="file" accept=".mul,.json,.xml,application/json" onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
+      <input ref={fileRef} type="file" onChange={upload} className="hidden" aria-hidden="true" tabIndex={-1} />
       {note && <p role="status" className={cn('m-0 w-full text-sm', note.ok ? 'text-active' : 'text-danger')}>{note.text}</p>}
-      <p className="m-0 w-full text-xs text-text-muted">Import a MegaMek .mul (MekBay exports these), a Unit Builder file, or a force file from the Aces side. Units are added to this force at the Skill the file gives.</p>
+      <p className="m-0 w-full text-xs text-text-muted">Import a MegaMek .mul or MekBay CSV, a Unit Builder file, or a force file from the Aces side. Units are added to this force at the Skill the file gives.</p>
     </>
   )
 }
