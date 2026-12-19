@@ -138,9 +138,28 @@ describe('uploading a force', () => {
     expect(importForce(forceFileContents(units, 'opposing'), LIST)).toEqual({ units, unmatched: ['Jenner JR7-D'] })
   })
 
-  it('explains when a file is not a force', () => {
+  it('reads MekBay’s CSV export, taking Skill from the file and stats for units not on the unit list', () => {
+    const header = 'group,chassis,model,pilot,skill,adjustedPV,armorDamage,structureDamage,destroyed,year,PV,cost,level,techBase,techRating,source,publishedRS,tags,role,SZ,usesOV,OV,MV,TMM,usesTh,Th,Str,TP,Arm,usesE,dmgS,dmgM,dmgL,dmgE,specials,usesArcs'
+    const csv = '﻿' + [
+      header,
+      'Point,Hunchback,HBK-4G,,3,47,0,0,FALSE,3025,39,1,Introductory,Inner Sphere,D/C-E-D-C,TRO,TRO,,Brawler,2,TRUE,0,"8""",1,FALSE,,5,BM,6,FALSE,4,4,0,0,"AC2/2/-, ENE",FALSE',
+      'Point,Atlas,AS7-00 (Jurn),,4,51,0,0,FALSE,3081,51,25128000,Advanced,Inner Sphere,E/X-X-F-E,XTR:Periphery,XTR:Periphery,,Sniper,4,TRUE,0,"6""",1,FALSE,,4,BM,10,FALSE,4,4,4,0,"ARM, CASEII, IF1, MHQ1, PRB, RCN, RSD2",FALSE',
+    ].join('\r\n') + '\r\n'
+
+    const { units, unmatched } = importForce(csv, LIST)
+
+    expect(units.map(u => [u.nameAndVariant, u.unitListId, u.skill])).toEqual([
+      ['Hunchback HBK-4G', 'BMHunchback_HBK4G', 3], ['Atlas AS7-00 (Jurn)', undefined, 4],
+    ])
+    expect(units[1]).toMatchObject({ unitType: 'BattleMech', pvAtSkill4: 51, size: 4, ene: false })
+    expect(unmatched).toEqual(['Atlas AS7-00 (Jurn)'])
+  })
+
+  it('explains when a file is not a force, or holds no units', () => {
     expect(() => importForce('{"hello": 1}', LIST)).toThrow(/not a force file/)
     expect(() => importForce('nonsense', LIST)).toThrow(/could not be read/)
+    expect(() => importForce('<unit version="0.50"></unit>', LIST)).toThrow(/No units were found/)
+    expect(() => importForce('group,chassis,model,skill\n', LIST)).toThrow(/No units were found/)
   })
 })
 

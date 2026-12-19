@@ -154,10 +154,10 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
       <div className="grid grid-cols-2 gap-2">
         <DossierButton variant="secondary" onClick={() => fileRef.current?.click()}>Upload file</DossierButton>
         <DossierButton variant="secondary" onClick={download} disabled={force.length === 0}>Download</DossierButton>
-        <input ref={fileRef} type="file" accept=".mul,.json,.xml,application/json" onChange={handleUpload} className="hidden" aria-hidden="true" tabIndex={-1} />
+        <input ref={fileRef} type="file" onChange={handleUpload} className="hidden" aria-hidden="true" tabIndex={-1} />
       </div>
       <p className="m-0 text-[13px] text-text-secondary">
-        Upload a MegaMek .mul (e.g. from MekBay), a Unit Builder file, or an Opposing Force downloaded from this app, e.g. built on your PC.
+        Upload a MegaMek .mul or MekBay CSV, a Unit Builder file, or an Opposing Force downloaded from this app, e.g. built on your PC.
       </p>
       {note && <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'm-0 text-sm text-text-secondary' : 'm-0 text-sm text-danger'}>{note.text}</p>}
 

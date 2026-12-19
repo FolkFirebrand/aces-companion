@@ -1,8 +1,8 @@
-// Uploading a force built elsewhere, e.g. on a PC (#37, #40): MegaMek .mul files (MekBay exports them),
+// Uploading a force built elsewhere, e.g. on a PC (#37, #40): MegaMek .mul files and MekBay's CSV export,
 // Unit Builder JSON, or this app's own force file. Units are linked to the unit list where they match.
 import { parseUnitBuilderJson } from '@/lib/importUnitBuilder'
 import type { Unit } from '@/lib/types'
-import { unitFromEntry, unitListName } from './convert'
+import { ACES_UNIT_TYPES, unitFromEntry, unitListName } from './convert'
 import type { UnitListEntry } from './convert'
 
 export const FORCE_FILE_FORMAT = 'aces-campaign-log/force'
@@ -51,16 +51,86 @@ function readMul(text: string, list: UnitListEntry[]): ForceImport {
   return result
 }
 
-/** Reads an uploaded force file; throws with a message to show when it isn't one. */
+/** Splits CSV into rows of fields, honouring quoted fields with commas, newlines and doubled quotes. */
+function csvRows(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++ }
+      else if (c === '"') quoted = false
+      else field += c
+    } else if (c === '"') quoted = true
+    else if (c === ',') { row.push(field); field = '' }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++
+      row.push(field); rows.push(row); row = []; field = ''
+    } else field += c
+  }
+  row.push(field)
+  rows.push(row)
+  return rows.filter(r => r.some(f => f.trim()))
+}
+
+const isMekBayCsv = (text: string) => {
+  const header = text.slice(0, text.search(/\r?\n|$/)).toLowerCase().split(',').map(h => h.trim())
+  return header.includes('chassis') && header.includes('model')
+}
+
+// MekBay's CSV export: a header row (group,chassis,model,pilot,skill,…,PV,…,TP,…,SZ,…,specials,…) and a row per unit.
+function readMekBayCsv(text: string, list: UnitListEntry[]): ForceImport {
+  const [header, ...rows] = csvRows(text)
+  const column = (name: string) => header.findIndex(h => h.trim().toLowerCase() === name.toLowerCase())
+  const at = { chassis: column('chassis'), model: column('model'), skill: column('skill'), pv: column('PV'), type: column('TP'), size: column('SZ'), specials: column('specials') }
+  const result: ForceImport = { units: [], unmatched: [] }
+  for (const row of rows) {
+    const get = (i: number) => (i >= 0 ? row[i]?.trim() ?? '' : '')
+    const chassis = get(at.chassis)
+    const model = get(at.model)
+    if (!chassis) continue
+    const skillValue = Number(get(at.skill))
+    const skill = get(at.skill) && Number.isFinite(skillValue) ? skillValue : undefined
+    const entry = byChassisAndModel(list, chassis, model)
+    const name = model ? `${chassis} ${model}` : chassis
+    let unit: Omit<Unit, 'id'>
+    if (entry) unit = unitFromEntry(entry)
+    else {
+      result.unmatched.push(name)
+      const type = ACES_UNIT_TYPES[get(at.type) as keyof typeof ACES_UNIT_TYPES]
+      unit = {
+        ...customUnit(name),
+        ...(type ? { unitType: type } : {}),
+        pvAtSkill4: Number(get(at.pv)) || 0,
+        size: Number(get(at.size)) || 1,
+        ene: /\bENE\b/.test(get(at.specials)),
+      }
+    }
+    result.units.push({ ...unit, ...(skill !== undefined ? { skill } : {}) })
+  }
+  return result
+}
+
+const UPLOAD_HINT = 'Upload a MegaMek .mul or MekBay CSV, a Unit Builder file, or a force file from this app.'
+
+/** Reads an uploaded force file; throws with a message to show when it isn't one or holds no units. */
 export function importForce(text: string, list: UnitListEntry[]): ForceImport {
-  const trimmed = text.trim()
+  const result = readForce(text.trim(), list)
+  if (result.units.length === 0) throw new Error(`No units were found in this file. ${UPLOAD_HINT}`)
+  return result
+}
+
+function readForce(trimmed: string, list: UnitListEntry[]): ForceImport {
   if (trimmed.startsWith('<')) return readMul(trimmed, list)
+  if (isMekBayCsv(trimmed)) return readMekBayCsv(trimmed, list)
 
   let json: unknown
   try {
     json = JSON.parse(trimmed)
   } catch {
-    throw new Error('This file could not be read. Upload a MegaMek .mul, a Unit Builder file, or a force file from this app.')
+    throw new Error(`This file could not be read. ${UPLOAD_HINT}`)
   }
   const data = json as { format?: string; units?: ForceUnit[]; members?: unknown[] }
 
@@ -78,5 +148,5 @@ export function importForce(text: string, list: UnitListEntry[]): ForceImport {
     }
     return result
   }
-  throw new Error('This is not a force file. Upload a MegaMek .mul, a Unit Builder file, or a force file from this app.')
+  throw new Error(`This is not a force file. ${UPLOAD_HINT}`)
 }
