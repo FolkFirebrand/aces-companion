@@ -331,9 +331,17 @@ describe('vehicle critical hits and motive damage', () => {
     expect(cardReadout(TANK, marks({ motive: ['minus2', 'minus2'] }), 4)).toMatchObject({ move: '6"t', baseMove: '10"t', tmm: 0 })
   })
 
-  it('motive half: halves move (at least 2" lost) and TMM (at least 1 lost) each', () => {
+  it('motive half: halves move (rounded down, at least 2" lost) and TMM (at least 1 lost) each', () => {
     expect(cardReadout(TANK, marks({ motive: ['half'] }), 4)).toMatchObject({ move: '5"t', tmm: 1 })
-    expect(cardReadout(TANK, marks({ motive: ['half', 'half'] }), 4)).toMatchObject({ move: '3"t', tmm: 0 })
+    expect(cardReadout(TANK, marks({ motive: ['half', 'half'] }), 4)).toMatchObject({ move: '2"t', tmm: 0 })
+  })
+
+  it('reported Fulcrum case: 20" → −2" → ½ → ½ gives 18", 9" (Sprint 14"), then 4"', () => {
+    const fulcrum = { ...TANK, move: [{ move: 20, type: 'h' }] }
+    expect(cardReadout(fulcrum, marks({ motive: ['minus2'] }), 4)).toMatchObject({ move: '18"h', sprint: '27"' })
+    expect(cardReadout(fulcrum, marks({ motive: ['minus2', 'half'] }), 4)).toMatchObject({ move: '9"h', sprint: '14"' })
+    expect(cardReadout(fulcrum, marks({ motive: ['minus2', 'half', 'half'] }), 4).move).toBe('4"h')
+    expect(cardReadout(fulcrum, marks({ engine: 1, motive: ['minus2'] }), 4)).toMatchObject({ move: '8"h', sprint: '12"' })
   })
 
   it('applies motive hits in the order they happened', () => {
