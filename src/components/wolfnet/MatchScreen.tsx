@@ -12,6 +12,8 @@ import type { LinkStatus } from '@/lib/wolfnet/sync'
 import type { WnSide } from '@/lib/wolfnet/types'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { usePlayView } from '@/lib/usePlayView'
+import { NO_SORT, sortTargets, splitDestroyed, type TargetSort } from '@/lib/target-sort'
+import { DestroyedFold, TargetSortBar } from '@/components/play/TargetSort'
 import { BattleCard, type BattleCardActions } from '@/components/play/BattleCard'
 import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
@@ -44,8 +46,9 @@ export function MatchScreen() {
   const { match } = store
   const { status, opponentOnline } = useMatchSync()
   const tablet = useMediaQuery('(min-width: 768px)')
-  const { view: { open: openIds, phoneSide }, update, toggleCard, closeAll } =
-    usePlayView<{ open: string[]; phoneSide: Side }>('wolfnet-play-view', match?.code ?? '', { open: [], phoneSide: 'me' })
+  const { view: { open: openIds, phoneSide, sort }, update, toggleCard, closeAll } =
+    usePlayView<{ open: string[]; phoneSide: Side; sort: { mine: TargetSort; theirs: TargetSort } }>('wolfnet-play-view', match?.code ?? '',
+      { open: [], phoneSide: 'me', sort: { mine: NO_SORT, theirs: NO_SORT } })
   const cardsRef = useRef<HTMLDivElement>(null)
   // The tab bar sticks to the top; switching sides from deep in a list jumps to the top of the other list.
   const setPhoneSide = (side: Side) => {
@@ -97,11 +100,13 @@ export function MatchScreen() {
 
   const myColumn = (
     <SideColumn side={me} title={`${me.playerName || 'You'} · ${me.forceName || 'Your force'}`} tone="text-active" mine
-      actionsFor={actionsFor} headhunter={match.scenario === 7} onToggleCommand={store.toggleCommandUnit} openIds={openIds} onToggle={toggleCard} />
+      actionsFor={actionsFor} headhunter={match.scenario === 7} onToggleCommand={store.toggleCommandUnit} openIds={openIds} onToggle={toggleCard}
+      sort={sort.mine} onSort={s => update({ sort: { ...sort, mine: s } })} />
   )
   const opponentColumn = opponent ? (
     <SideColumn side={opponent} title={`${opponent.playerName || 'Opponent'} · ${opponent.forceName || 'Their force'}`} tone="text-result"
-      actionsFor={() => NO_ACTIONS} headhunter={match.scenario === 7} openIds={openIds} onToggle={toggleCard} />
+      actionsFor={() => NO_ACTIONS} headhunter={match.scenario === 7} openIds={openIds} onToggle={toggleCard}
+      sort={sort.theirs} onSort={s => update({ sort: { ...sort, theirs: s } })} />
   ) : (
     <section className="flex flex-col gap-2 min-w-0">
       <div className="px-1 pb-1 border-b-2 border-line"><h2 className="m-0 text-sm text-result">Opponent</h2></div>
@@ -244,7 +249,7 @@ function ScoreBox({ label, vp, mov, onVp }: { label: string; vp: number; mov: nu
   )
 }
 
-function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, onToggleCommand, openIds, onToggle }: {
+function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, onToggleCommand, openIds, onToggle, sort, onSort }: {
   side: WnSide
   title: string
   tone: string
@@ -254,10 +259,23 @@ function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, o
   onToggleCommand?: (unitId: string) => void
   openIds: string[]
   onToggle: (unitId: string) => void
+  sort: TargetSort
+  onSort: (sort: TargetSort) => void
 }) {
   const cards = side.units.map(u => ({ unit: cardUnit(u), record: unitBattle(side.battle, u.id), skill: u.skill, pv: u.pv }))
+  // Sorted for picking targets; destroyed units leave the list for a folded row at the end.
+  const { active, destroyed } = splitDestroyed(cards)
   const summary = sideSummary(cards)
   const standing = sideStanding(side)
+  const card = (c: (typeof cards)[number]) => {
+    const command = headhunter && side.commandUnitIds.includes(c.unit.id)
+    return (
+      <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={`${c.pv} PV`} skill={c.skill}
+        open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={!mine}
+        tags={command ? ['Command Unit'] : []}
+        toggles={headhunter && onToggleCommand ? [{ label: 'Command Unit', pressed: command, onToggle: () => onToggleCommand(c.unit.id) }] : []} />
+    )
+  }
   return (
     <section className="flex flex-col gap-2 min-w-0">
       <div className="flex justify-between items-baseline gap-2 px-1 pb-1 border-b-2 border-line">
@@ -270,15 +288,9 @@ function SideColumn({ side, title, tone, mine = false, actionsFor, headhunter, o
       {mine && headhunter && side.commandUnitIds.length < 2 && (
         <p className="m-0 px-1 text-xs text-text-muted">Headhunter: open a card and tap Command Unit to choose your two.</p>
       )}
-      {cards.map(c => {
-        const command = headhunter && side.commandUnitIds.includes(c.unit.id)
-        return (
-          <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={`${c.pv} PV`} skill={c.skill}
-            open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={!mine}
-            tags={command ? ['Command Unit'] : []}
-            toggles={headhunter && onToggleCommand ? [{ label: 'Command Unit', pressed: command, onToggle: () => onToggleCommand(c.unit.id) }] : []} />
-        )
-      })}
+      {active.length > 1 && <TargetSortBar id={`sort-${mine ? 'mine' : 'theirs'}`} sort={sort} onChange={onSort} />}
+      {sortTargets(active, sort).map(card)}
+      <DestroyedFold count={destroyed.length}>{destroyed.map(card)}</DestroyedFold>
       {side.artillery.length > 0 && (
         <div className="flex flex-col gap-1 px-1">
           <span className="field-label text-text-secondary">Off-Board Artillery · {artilleryPv(side.artillery)} PV, counted toward the other side&apos;s MOV</span>
