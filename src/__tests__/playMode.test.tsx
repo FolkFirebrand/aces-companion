@@ -56,6 +56,21 @@ test('open cards stay open when switching between Player and Opposing, and Close
   expect(screen.queryByRole('button', { name: 'Close all' })).not.toBeInTheDocument()
 })
 
+test('End round asks first; Cancel keeps the round, confirming commits it and starts the next', () => {
+  const sortie = startSortie()
+  const round = () => useCampaignStore.getState().campaign.sorties.find(s => s.id === sortie.id)!.battle?.round ?? 1
+  render(<PlayMode sortie={sortie} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'End round' }))
+  expect(screen.getByRole('dialog', { name: 'End round 1?' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(round()).toBe(1)
+
+  fireEvent.click(screen.getByRole('button', { name: 'End round' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'End round' }).at(-1)!)
+  expect(round()).toBe(2)
+})
+
 const wnUnit = (id: string, name: string): WnMatchUnit => ({
   id, unitListId: id, name, chassis: name, type: 'BM', basePv: 30, pv: 30, skill: 4, size: 2, tmm: 1, move: { '': 10 },
   armor: 4, structure: 3, damage: ['3', '3', '1'], ov: 0, specials: [],

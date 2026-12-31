@@ -17,6 +17,7 @@ import { StatusTag } from '@/components/dossier/StatusTag'
 import { BattleCard } from './BattleCard'
 import type { BattleCardActions } from './BattleCard'
 import { DestroyedFold, TargetSortBar } from './TargetSort'
+import { EndRoundDialog } from './EndRoundDialog'
 import { cn } from '@/lib/utils'
 
 const CREW_SKILL = 4
@@ -106,6 +107,7 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   const router = useRouter()
   const { campaign, endRound, discardAllBattle, updateSortie } = useCampaignStore()
   const [finishing, setFinishing] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(false)
   const battle = sortieBattle(sortie.battle)
   const readOnly = sortie.status !== 'draft'
   const tablet = useMediaQuery('(min-width: 768px)')
@@ -246,11 +248,13 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
               <DossierButton variant="secondary" className="w-auto h-touch px-2.5 sm:px-3.5 text-sm sm:text-[15px] whitespace-nowrap" aria-expanded={finishing} onClick={() => setFinishing(!finishing)}>
                 {finishing ? 'Keep playing' : 'Battle over'}
               </DossierButton>
-              <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={() => endRound(sortie.id)}>End round</DossierButton>
+              <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={() => setConfirmEnd(true)}>End round</DossierButton>
             </span>
           </div>
         </div>
       )}
+      <EndRoundDialog open={confirmEnd} round={battle.round} pending={pendingCount} forces="both forces"
+        onCancel={() => setConfirmEnd(false)} onConfirm={() => { setConfirmEnd(false); endRound(sortie.id) }} />
     </>
   )
 }
