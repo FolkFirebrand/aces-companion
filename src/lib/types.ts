@@ -192,8 +192,11 @@ export interface BattleMarks {
   mp: number
   weapons: number
   ammoHit: boolean
-  /** Vehicle motive damage in the order it happened (#44): each −2" hit and each half-move hit. */
-  motive: MotiveHit[]
+  /**
+   * Vehicle hits that change move, in the order they happened (#44): each −2" and half-move motive hit, and each
+   * Engine hit. Engine hits saved before they were listed here count as the first hits.
+   */
+  motive: MoveHit[]
   /** Vehicle motive damage: immobilized. */
   immobilized: boolean
   /** Edge tokens the unit's Named Pilot has spent this battle (#45); the pilot's stats and SP don't change. */
@@ -203,6 +206,7 @@ export interface BattleMarks {
 }
 
 export type MotiveHit = 'minus2' | 'half'
+export type MoveHit = MotiveHit | 'engine'
 
 export interface UnitBattle {
   committed: BattleMarks
