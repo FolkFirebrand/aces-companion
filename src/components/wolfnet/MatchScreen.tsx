@@ -15,6 +15,7 @@ import { usePlayView } from '@/lib/usePlayView'
 import { NO_SORT, sortTargets, splitDestroyed, type TargetSort } from '@/lib/target-sort'
 import { DestroyedFold, TargetSortBar } from '@/components/play/TargetSort'
 import { BattleCard, type BattleCardActions } from '@/components/play/BattleCard'
+import { EndRoundDialog } from '@/components/play/EndRoundDialog'
 import { DossierButton, dossierButtonClass } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Select } from '@/components/sortie/fields'
@@ -58,6 +59,7 @@ export function MatchScreen() {
   }
   const [copied, setCopied] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(false)
   const [showScenario, setShowScenario] = useState(false)
 
   if (!match) {
@@ -221,13 +223,15 @@ export function MatchScreen() {
           <span className="flex gap-1.5 sm:gap-2 min-w-0">
             <DossierButton variant="secondary" className="w-auto h-touch px-2.5 sm:px-3.5 text-sm whitespace-nowrap" aria-expanded={leaving} onClick={() => setLeaving(!leaving)}>Leave</DossierButton>
             {playing
-              ? <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={store.endRound}>End round</DossierButton>
+              ? <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" onClick={() => setConfirmEnd(true)}>End round</DossierButton>
               : <DossierButton variant="primary" className="w-auto h-touch px-3 sm:px-4 text-sm sm:text-base whitespace-nowrap" disabled={!setup.locked || (setup.done && !setup.revealed)} onClick={() => store.setSetupDone(true)}>
                 {setup.done && !setup.revealed ? 'Waiting…' : setup.revealed ? 'Back to the cards' : 'Deployment done'}
               </DossierButton>}
           </span>
         </div>
       </div>
+      {playing && <EndRoundDialog open={confirmEnd} round={me.battle.round} pending={myPending} forces="your force"
+        onCancel={() => setConfirmEnd(false)} onConfirm={() => { setConfirmEnd(false); store.endRound() }} />}
     </>
   )
 }
