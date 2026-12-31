@@ -210,8 +210,9 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
     let move = m.move
     for (let i = 0; i < mpHits; i++) move = halved(move, 2)
     // Vehicles: an engine hit halves move; motive hits follow in the order they happened.
+    // A ½ MOVE hit halves move rounded down, losing at least 2".
     if (vehicleEngine) move = Math.floor(move / 2)
-    for (const hit of motive) move = Math.max(0, hit === 'minus2' ? move - 2 : move - Math.max(2, Math.floor(move / 2)))
+    for (const hit of motive) move = Math.max(0, hit === 'minus2' ? move - 2 : Math.min(move - 2, Math.floor(move / 2)))
     if (immobilized) move = 0
     return { move, type: m.type }
   })
@@ -225,7 +226,7 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   if (tmm !== null) {
     for (let i = 0; i < mpHits; i++) tmm = halved(tmm, 1)
     if (vehicleEngine) tmm = Math.floor(tmm / 2)
-    for (const hit of motive) tmm = Math.max(0, hit === 'minus2' ? tmm - 1 : tmm - Math.max(1, Math.floor(tmm / 2)))
+    for (const hit of motive) tmm = Math.max(0, hit === 'minus2' ? tmm - 1 : Math.min(tmm - 1, Math.floor(tmm / 2)))
     if (heat >= SHUTDOWN || (baseMoves.length > 0 && ground === 0)) tmm = -4
     else if (heat >= 2) tmm = Math.max(0, tmm - 1)
   }
@@ -250,8 +251,8 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   return {
     move: format(moves),
     baseMove: format(baseMoves),
-    // Alpha Strike sprinting: half again the ground move.
-    sprint: ground ? `${ground * 1.5}"` : ground === 0 ? '0"' : '–',
+    // Alpha Strike sprinting: half again the ground move, rounded up.
+    sprint: ground ? `${Math.ceil(ground * 1.5)}"` : ground === 0 ? '0"' : '–',
     tmm,
     damage,
     armorLeft,
