@@ -3,7 +3,7 @@ import { useCampaignStore } from '@/store/campaign'
 import { ALL_STEP_IDS } from '@/lib/steps'
 import {
   NO_MARKS, ammoHitEffect, battleDamageState, cardReadout, hasPending, motiveRollModifier, shownMarks, sideSummary, tapPip, trulyDestroyedCause,
-  unitBattle, withMotiveCount, edgeTokensLeft, specialCounter, withSpecialUse,
+  unitBattle, withMotiveCount, withVehicleEngine, withoutVehicleMoveHit, vehicleMoveHits, moveSteps, edgeTokensLeft, specialCounter, withSpecialUse,
 } from '@/lib/battle'
 import { opposingTemplate } from '@/lib/opposing-force'
 import type { Unit } from '@/lib/types'
@@ -144,7 +144,7 @@ describe('the card readout', () => {
       move: '6"', sprint: '9"', tmm: 1,
       damage: [{ range: 'S', text: '5', toHit: 3 }, { range: 'M', text: '5', toHit: 5 }, { range: 'L', text: '2', toHit: 7 }],
       armorLeft: 10, structureLeft: 8, destroyed: false, shutdown: false, crippled: false, missingStats: false,
-      baseMove: '6"',
+      baseMove: '6"', damagedMove: 6, noDamageLeft: false,
     })
   })
 
@@ -360,6 +360,47 @@ describe('vehicle critical hits and motive damage', () => {
 
   it('counts motive damage as structure damage or criticals for repairs', () => {
     expect(battleDamageState(marks({ motive: ['minus2'] }), TANK)).toBe('structure')
+  })
+})
+
+describe('hits past the printed bubbles, applied in order', () => {
+  const FULCRUM: Unit = { ...TANK, id: 'fulcrum', tmm: 4, move: [{ move: 20, type: 'h' }] }
+
+  it('takes −2" hits until move is gone: ten on a 20" Fulcrum', () => {
+    const minus2 = (n: number) => Array<'minus2'>(n).fill('minus2')
+    expect(cardReadout(FULCRUM, marks({ motive: minus2(9) }), 4)).toMatchObject({ move: '2"h', damagedMove: 2 })
+    expect(cardReadout(FULCRUM, marks({ motive: minus2(10) }), 4)).toMatchObject({ move: '0"h', damagedMove: 0, crippled: true })
+  })
+
+  it('applies an Engine hit where it happened among the motive hits', () => {
+    expect(cardReadout(FULCRUM, marks({ engine: 1, motive: ['engine', 'minus2'] }), 4).move).toBe('8"h')
+    expect(cardReadout(FULCRUM, marks({ engine: 1, motive: ['minus2', 'engine'] }), 4).move).toBe('9"h')
+  })
+
+  it('treats Engine hits saved before they were listed as the first hits', () => {
+    expect(vehicleMoveHits({ engine: 1, motive: ['minus2'] })).toEqual(['engine', 'minus2'])
+    expect(cardReadout(FULCRUM, marks({ engine: 1, motive: ['minus2'] }), 4).move).toBe('8"h')
+  })
+
+  it('lists vehicle Engine hits with the motive hits, last in, first out', () => {
+    expect(withVehicleEngine({ motive: ['minus2'] }, 1)).toEqual({ engine: 1, motive: ['minus2', 'engine'] })
+    expect(withVehicleEngine({ motive: ['minus2', 'engine'] }, 0)).toEqual({ engine: 0, motive: ['minus2'] })
+  })
+
+  it('removes one hit from the log, Engine hits included', () => {
+    expect(withoutVehicleMoveHit({ engine: 1, motive: ['minus2', 'engine', 'half'] }, 1)).toEqual({ engine: 0, motive: ['minus2', 'half'] })
+    expect(withoutVehicleMoveHit({ engine: 0, motive: ['minus2', 'half'] }, 0)).toEqual({ engine: 0, motive: ['half'] })
+    expect(withoutVehicleMoveHit({ engine: 1, motive: ['half'] }, 0)).toEqual({ engine: 0, motive: ['half'] })
+  })
+
+  it('shows the move after each hit, the second Engine hit adding no slowdown', () => {
+    expect(moveSteps(20, ['minus2', 'engine', 'half', 'minus2'])).toEqual([20, 18, 9, 4, 2])
+    expect(moveSteps(20, ['engine', 'engine'])).toEqual([20, 10, 10])
+  })
+
+  it('says when Weapons hits can do nothing more', () => {
+    expect(cardReadout(TANK, marks({ weapons: 2 }), 4).noDamageLeft).toBe(false)
+    expect(cardReadout(TANK, marks({ weapons: 3 }), 4).noDamageLeft).toBe(true)
   })
 })
 

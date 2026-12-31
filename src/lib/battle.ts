@@ -1,6 +1,6 @@
 // Play mode (v2): a sortie's battle, card by card. Effects are derived from the marks, never stored (ADR 0007).
 // Heat and critical-hit effects follow the formulas of BattleTech Tools' Alpha Strike play mode (GPL; see NOTICE).
-import type { BattleMarks, DamageState, MotiveHit, SortieBattle, Unit, UnitBattle } from './types'
+import type { BattleMarks, DamageState, MoveHit, SortieBattle, Unit, UnitBattle } from './types'
 
 export const NO_MARKS: BattleMarks = {
   armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, ammoHit: false, motive: [], immobilized: false,
@@ -14,8 +14,8 @@ export function edgeTokensLeft(tokens: number, spent: number): number {
 
 /** Heat levels 0–3, and 4 for Shutdown (S). */
 export const SHUTDOWN = 4
-export const CRIT_SLOTS = { engine: 2, fireControl: 4, mp: 4, weapons: 4 } as const
-export const MOTIVE_SLOTS: Record<MotiveHit, number> = { minus2: 2, half: 2 }
+/** The second Engine hit destroys a unit. Other critical and motive hits have no limit: the printed bubbles are only a convenience. */
+export const ENGINE_DESTROYS = 2
 
 // Records saved before heat and crits existed (#41) have only armor, structure and destroyed.
 function marksOf(marks: Partial<BattleMarks> | undefined): BattleMarks {
@@ -40,7 +40,7 @@ function sameUses(a: Record<string, number>, b: Record<string, number>): boolean
 function sameMarks(a: BattleMarks, b: BattleMarks): boolean {
   return (Object.keys(NO_MARKS) as (keyof BattleMarks)[]).every(key =>
     key === 'specialsUsed' ? sameUses(a.specialsUsed, b.specialsUsed)
-      : Array.isArray(a[key]) ? (a[key] as MotiveHit[]).join() === (b[key] as MotiveHit[]).join() : a[key] === b[key])
+      : Array.isArray(a[key]) ? (a[key] as MoveHit[]).join() === (b[key] as MoveHit[]).join() : a[key] === b[key])
 }
 
 export type SpecialCounter = { kind: 'uses'; max: number } | { kind: 'exhaust' }
@@ -67,16 +67,66 @@ export function withSpecialUse(used: Record<string, number>, code: string, chang
   return next ? { ...rest, [code]: next } : rest
 }
 
-/** Sets how many hits of one motive kind a vehicle has, keeping the order the hits happened in. */
-export function withMotiveCount(motive: MotiveHit[], kind: MotiveHit, count: number): MotiveHit[] {
+/** Sets how many hits of one kind a vehicle has, keeping the order the hits happened in; new hits go last. */
+export function withMotiveCount(motive: MoveHit[], kind: MoveHit, count: number): MoveHit[] {
   const current = motive.filter(m => m === kind).length
-  if (count > current) return [...motive, ...Array<MotiveHit>(count - current).fill(kind)]
+  if (count > current) return [...motive, ...Array<MoveHit>(count - current).fill(kind)]
   let toRemove = current - count
   const next = [...motive]
   for (let i = next.length - 1; i >= 0 && toRemove > 0; i--) {
     if (next[i] === kind) { next.splice(i, 1); toRemove-- }
   }
   return next
+}
+
+/** Sets a vehicle's Engine hits, listing them with its motive hits so they apply in order. */
+export function withVehicleEngine(marks: Pick<BattleMarks, 'motive'>, count: number): Pick<BattleMarks, 'engine' | 'motive'> {
+  return { engine: count, motive: withMotiveCount(marks.motive, 'engine', count) }
+}
+
+/** A vehicle's move-changing hits in the order they happened; Engine hits saved before they were listed come first. */
+export function vehicleMoveHits(marks: Pick<BattleMarks, 'engine' | 'motive'>): MoveHit[] {
+  const unlisted = Math.max(0, marks.engine - marks.motive.filter(m => m === 'engine').length)
+  return [...Array<MoveHit>(unlisted).fill('engine'), ...marks.motive]
+}
+
+/** Removes the hit at `index` of {@link vehicleMoveHits}: the hit log's chips. */
+export function withoutVehicleMoveHit(marks: Pick<BattleMarks, 'engine' | 'motive'>, index: number): Pick<BattleMarks, 'engine' | 'motive'> {
+  const hits = vehicleMoveHits(marks)
+  const hit = hits[index]
+  if (!hit) return { engine: marks.engine, motive: marks.motive }
+  const unlisted = hits.length - marks.motive.length
+  const motive = index < unlisted ? marks.motive : marks.motive.filter((_, i) => i !== index - unlisted)
+  return { engine: hit === 'engine' ? marks.engine - 1 : marks.engine, motive }
+}
+
+// An Engine hit halves move (rounded down); a −2" hit takes 2"; a ½ MOVE hit halves move rounded down, losing at least 2".
+function moveAfter(move: number, hit: MoveHit): number {
+  if (hit === 'engine') return Math.floor(move / 2)
+  return Math.max(0, hit === 'minus2' ? move - 2 : Math.min(move - 2, Math.floor(move / 2)))
+}
+
+// TMM likewise: −1 for a −2" hit, and at least 1 lost to a ½ MOVE hit.
+function tmmAfter(tmm: number, hit: MoveHit): number {
+  if (hit === 'engine') return Math.floor(tmm / 2)
+  return Math.max(0, hit === 'minus2' ? tmm - 1 : Math.min(tmm - 1, Math.floor(tmm / 2)))
+}
+
+// Only the first Engine hit slows a vehicle; the second destroys it.
+function applyHits(value: number, hits: MoveHit[], after: (value: number, hit: MoveHit) => number): number[] {
+  const steps = [value]
+  let engineSeen = false
+  for (const hit of hits) {
+    const last = steps[steps.length - 1]
+    steps.push(hit === 'engine' && engineSeen ? last : after(last, hit))
+    if (hit === 'engine') engineSeen = true
+  }
+  return steps
+}
+
+/** A vehicle's move after each of its move-changing hits, starting from `move`: the hit log's running total. */
+export function moveSteps(move: number, hits: MoveHit[]): number[] {
+  return applyHits(move, hits, moveAfter)
 }
 
 /** What the card shows: pending marks when there are any, otherwise the committed ones. */
@@ -121,7 +171,7 @@ export function ammoHitEffect(unit: CardUnit): string {
 export function isDestroyed(marks: BattleMarks, unit: CardUnit): boolean {
   return marks.destroyed
     || (!!unit.structure && marks.structure >= unit.structure)
-    || marks.engine >= CRIT_SLOTS.engine
+    || marks.engine >= ENGINE_DESTROYS
     || trulyDestroyedCause(marks, unit) !== null
 }
 
@@ -180,6 +230,10 @@ export interface CardReadout {
   /** Move before any damage, shown alongside when it has changed. */
   baseMove: string
   sprint: string
+  /** Ground move after damage, before heat: once it is 0, more move hits do nothing. */
+  damagedMove: number | null
+  /** Every damage value is 0: more Weapons hits do nothing. */
+  noDamageLeft: boolean
   tmm: number | null
   damage: { range: (typeof RANGES)[number]; text: string; toHit: number }[]
   armorLeft: number
@@ -201,7 +255,7 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   const fireControl = mech || vehicle ? marks.fireControl : 0
   const weapons = marks.weapons
   const vehicleEngine = vehicle && marks.engine > 0
-  const motive = vehicle ? marks.motive : []
+  const moveHits = vehicle ? vehicleMoveHits(marks) : []
   const immobilized = vehicle && marks.immobilized
 
   const baseMoves = (unit.move ?? []).map(m => ({ move: m.move, type: m.type ?? '' }))
@@ -209,10 +263,8 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   const damagedMoves = baseMoves.map(m => {
     let move = m.move
     for (let i = 0; i < mpHits; i++) move = halved(move, 2)
-    // Vehicles: an engine hit halves move; motive hits follow in the order they happened.
-    // A ½ MOVE hit halves move rounded down, losing at least 2".
-    if (vehicleEngine) move = Math.floor(move / 2)
-    for (const hit of motive) move = Math.max(0, hit === 'minus2' ? move - 2 : Math.min(move - 2, Math.floor(move / 2)))
+    // Vehicles: Engine and motive hits apply in the order they happened.
+    move = moveSteps(move, moveHits).at(-1)!
     if (immobilized) move = 0
     return { move, type: m.type }
   })
@@ -225,8 +277,7 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   let tmm = unit.tmm ?? null
   if (tmm !== null) {
     for (let i = 0; i < mpHits; i++) tmm = halved(tmm, 1)
-    if (vehicleEngine) tmm = Math.floor(tmm / 2)
-    for (const hit of motive) tmm = Math.max(0, hit === 'minus2' ? tmm - 1 : Math.min(tmm - 1, Math.floor(tmm / 2)))
+    tmm = applyHits(tmm, moveHits, tmmAfter).at(-1)!
     if (heat >= SHUTDOWN || (baseMoves.length > 0 && ground === 0)) tmm = -4
     else if (heat >= 2) tmm = Math.max(0, tmm - 1)
   }
@@ -253,6 +304,8 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
     baseMove: format(baseMoves),
     // Alpha Strike sprinting: half again the ground move, rounded up.
     sprint: ground ? `${Math.ceil(ground * 1.5)}"` : ground === 0 ? '0"' : '–',
+    damagedMove: damagedMoves[0]?.move ?? null,
+    noDamageLeft: damage.every(d => d.text === '0' || d.text === '–'),
     tmm,
     damage,
     armorLeft,

@@ -3,11 +3,10 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import {
-  CRIT_SLOTS, MOTIVE_SLOTS, SHUTDOWN, ammoHitEffect, edgeTokensLeft, specialCounter, withSpecialUse, cardReadout, hasPending, motiveRollModifier, shownMarks, tapPip, usesHeatAndMechCrits,
-  usesVehicleCrits, withMotiveCount,
+  ENGINE_DESTROYS, SHUTDOWN, ammoHitEffect, edgeTokensLeft, specialCounter, withSpecialUse, cardReadout, hasPending, motiveRollModifier, moveSteps, shownMarks, tapPip,
+  usesHeatAndMechCrits, usesVehicleCrits, vehicleMoveHits, withMotiveCount, withVehicleEngine, withoutVehicleMoveHit,
 } from '@/lib/battle'
-import type { MotiveHit } from '@/lib/types'
-import type { BattleMarks, Unit, UnitBattle } from '@/lib/types'
+import type { BattleMarks, MotiveHit, MoveHit, Unit, UnitBattle } from '@/lib/types'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { TextInput } from '@/components/sortie/fields'
@@ -73,12 +72,81 @@ function CritPip({ label, state, disabled, onClick }: { label: string; state: Pi
   )
 }
 
+/**
+ * A critical or motive track's hit count: − and + instead of printed bubbles, since hits aren't limited to the bubbles.
+ * + stops once another hit would do nothing (move or damage already 0) or, for Engine, once the unit is destroyed.
+ */
+function HitStepper({ label, committed, shown, max, canAdd, disabled, onChange }: {
+  label: string
+  committed: number
+  shown: number
+  max?: number
+  canAdd: boolean
+  disabled: boolean
+  onChange: (count: number) => void
+}) {
+  const button = 'w-[30px] h-[30px] border border-line bg-surface font-display font-bold text-base leading-none disabled:opacity-35'
+  const changed = shown !== committed
+  return (
+    <span className="flex items-center gap-1 shrink-0">
+      <button type="button" aria-label={`Remove ${label} hit`} disabled={disabled || shown === 0} onClick={() => onChange(shown - 1)} className={button}>−</button>
+      <span role="status" aria-label={`${label}: ${shown} hit${shown === 1 ? '' : 's'}${changed ? ' (pending)' : ''}`}
+        className={cn('min-w-[30px] h-[30px] px-1 flex items-center justify-center font-display font-bold text-base border',
+          changed ? 'border-2 border-dashed border-danger text-danger' : shown > 0 ? 'bg-text-primary border-text-primary text-surface-deep' : 'border-surface-raised text-text-secondary')}>
+        {shown}
+      </span>
+      <button type="button" aria-label={`Add ${label} hit`} disabled={disabled || !canAdd || (max !== undefined && shown >= max)} onClick={() => onChange(shown + 1)}
+        className={button}>+</button>
+    </span>
+  )
+}
+
+const MOVE_HIT_LABELS: Record<MoveHit, string> = { engine: 'Eng', minus2: '−2"', half: '½' }
+const MOVE_HIT_NAMES: Record<MoveHit, string> = { engine: 'Engine', minus2: '−2" move', half: '½ move' }
+
+/** A vehicle's move hits in the order they happened, with the move after each: tap a hit to take it back. */
+function MoveHitLog({ unit, record, shown, disabled, onRemove }: {
+  unit: Unit
+  record: UnitBattle
+  shown: BattleMarks
+  disabled: boolean
+  onRemove: (index: number) => void
+}) {
+  const hits = vehicleMoveHits(shown)
+  if (hits.length === 0) return null
+  const committedHits = vehicleMoveHits(record.committed)
+  const start = unit.move?.[0]
+  const steps = start ? moveSteps(start.move, hits) : []
+  return (
+    <div className="flex flex-col gap-1" role="group" aria-label="Move hits, in the order they happened">
+      <span className="field-label text-[11px] tracking-[1.5px] text-text-secondary">Move hits, in order · tap to remove</span>
+      <div className="flex flex-wrap items-center gap-1">
+        {start && <span className="font-label font-bold text-xs text-text-secondary">{start.move}&quot;</span>}
+        {hits.map((hit, i) => (
+          <span key={i} className="flex items-center gap-1">
+            <span aria-hidden="true" className="text-text-secondary text-xs">→</span>
+            <button type="button" disabled={disabled} onClick={() => onRemove(i)}
+              aria-label={`Remove ${MOVE_HIT_NAMES[hit]} hit ${i + 1}${start ? `, move ${steps[i + 1]}"` : ''}`}
+              className={cn('h-7 px-1.5 font-label font-bold text-xs tracking-[0.5px] inline-flex items-center gap-1 text-danger',
+                committedHits[i] === hit ? 'border border-danger' : 'border-2 border-dashed border-danger')}>
+              {MOVE_HIT_LABELS[hit]}
+              {start && <span className="text-text-primary">{steps[i + 1]}&quot;</span>}
+              <span aria-hidden="true" className="text-text-secondary">✕</span>
+            </button>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** One box of the critical-hit grid: name and pips on top, the effect underneath, as on the printed card. */
 function CritBox({ label, effect, pending, children }: { label: string; effect: string; pending: boolean; children: React.ReactNode }) {
   return (
     <div className={cn('bg-surface-deep border px-1.5 pt-0.5 pb-1 flex flex-col min-w-0', pending ? 'border-dashed border-danger' : 'border-surface-raised')}>
-      <div className="flex items-center gap-0.5">
-        <span className="flex-1 min-w-0 font-label font-bold text-xs tracking-[0.5px] uppercase truncate">{label}</span>
+      {/* On a narrow card the stepper wraps under the name rather than cutting it short. */}
+      <div className="flex flex-wrap items-center justify-end gap-x-0.5">
+        <span className="flex-1 min-w-[5.5rem] font-label font-bold text-xs tracking-[0.5px] uppercase whitespace-nowrap">{label}</span>
         {children}
       </div>
       <span className="text-[11px] leading-tight text-text-secondary">{effect}</span>
@@ -367,10 +435,10 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
               <div className="grid grid-cols-2 gap-[3px]" role="group" aria-label="Critical hits">
                 {crits.map(c => (
                   <CritBox key={c.key} label={c.key === 'fireControl' ? 'Fire ctrl' : c.label} effect={c.effect} pending={shown[c.key] !== record.committed[c.key]}>
-                    {Array.from({ length: CRIT_SLOTS[c.key] }, (_, i) => (
-                      <CritPip key={i} label={`${c.label} ${i + 1}`} state={pipState(i, record.committed[c.key], shown[c.key])} disabled={readOnly}
-                        onClick={() => actions.mark({ [c.key]: tapPip(shown[c.key], i) })} />
-                    ))}
+                    <HitStepper label={c.label} committed={record.committed[c.key]} shown={shown[c.key]} disabled={readOnly}
+                      max={c.key === 'engine' ? ENGINE_DESTROYS : undefined}
+                      canAdd={c.key === 'weapons' ? !readout.noDamageLeft : c.key === 'mp' ? readout.damagedMove !== 0 : true}
+                      onChange={count => actions.mark(vehicle && c.key === 'engine' ? withVehicleEngine(shown, count) : { [c.key]: count })} />
                   </CritBox>
                 ))}
                 {vehicle && MOTIVE.map(m => {
@@ -378,10 +446,8 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
                   const shownCount = shown.motive.filter(x => x === m.kind).length
                   return (
                     <CritBox key={m.kind} label={m.label} effect={m.effect} pending={shownCount !== committedCount}>
-                      {Array.from({ length: MOTIVE_SLOTS[m.kind] }, (_, i) => (
-                        <CritPip key={i} label={`${m.label} ${i + 1}`} state={pipState(i, committedCount, shownCount)} disabled={readOnly}
-                          onClick={() => actions.mark({ motive: withMotiveCount(shown.motive, m.kind, tapPip(shownCount, i)) })} />
-                      ))}
+                      <HitStepper label={m.label} committed={committedCount} shown={shownCount} disabled={readOnly} canAdd={readout.damagedMove !== 0}
+                        onChange={count => actions.mark({ motive: withMotiveCount(shown.motive, m.kind, count) })} />
                     </CritBox>
                   )
                 })}
@@ -392,6 +458,9 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
                   </CritBox>
                 )}
               </div>
+              {vehicle && (
+                <MoveHitLog unit={unit} record={record} shown={shown} disabled={readOnly} onRemove={i => actions.mark(withoutVehicleMoveHit(shown, i))} />
+              )}
 
               <div className="flex flex-wrap items-center gap-1">
                 {(unit.abilities ?? []).map(a => {
