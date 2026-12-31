@@ -10,11 +10,13 @@ import type { SideSummary } from '@/lib/battle'
 import { groupByForce, opposingForcePv, opposingUnitPv } from '@/lib/opposing-force'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { usePlayView } from '@/lib/usePlayView'
+import { NO_SORT, sortTargets, splitDestroyed, type TargetSort } from '@/lib/target-sort'
 import type { Sortie, Unit, UnitBattle } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { BattleCard } from './BattleCard'
 import type { BattleCardActions } from './BattleCard'
+import { DestroyedFold, TargetSortBar } from './TargetSort'
 import { cn } from '@/lib/utils'
 
 const CREW_SKILL = 4
@@ -45,7 +47,8 @@ function summaryText(s: SideSummary): string {
   ].filter(Boolean).join(' · ')
 }
 
-function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readOnly, openIds, onToggle }: {
+function SideColumn({ side, title, tone, cards, summary, extra, empty, sortieId, readOnly, openIds, onToggle, sort, onSort }: {
+  side: Side
   title: string
   tone: string
   cards: Card[]
@@ -56,6 +59,8 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
   readOnly: boolean
   openIds: string[]
   onToggle: (unitId: string) => void
+  sort: TargetSort
+  onSort: (sort: TargetSort) => void
 }) {
   const { markBattle, applyBattle, discardBattle, setBattleNotes } = useCampaignStore()
   const actionsFor = (unitId: string): BattleCardActions => ({
@@ -64,8 +69,14 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
     discard: () => discardBattle(sortieId, unitId),
     setNotes: notes => setBattleNotes(sortieId, unitId, notes),
   })
-  // A sortie with two book forces (or an allied one) shows each under its own heading.
-  const groups = groupByForce(cards)
+  // A sortie with two book forces (or an allied one) shows each under its own heading, sorted within it.
+  // Destroyed units leave the list for a folded row at the end.
+  const { active, destroyed } = splitDestroyed(cards)
+  const groups = groupByForce(active).map(g => ({ ...g, units: sortTargets(g.units, sort) }))
+  const card = (c: Card) => (
+    <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} pv={c.pv} edgeTokens={c.edgeTokens}
+      open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
+  )
   return (
     <section className="flex flex-col gap-2 min-w-0">
       <div className="flex justify-between items-baseline gap-2 px-1 pb-1 border-b-2 border-line">
@@ -73,6 +84,7 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
         <span className="text-xs text-text-secondary text-right">{summaryText(summary)}{extra ? ` · ${extra}` : ''}</span>
       </div>
       {cards.length === 0 && <p className="m-0 px-1 text-sm text-text-secondary">{empty}</p>}
+      {active.length > 1 && <TargetSortBar id={`sort-${side}`} sort={sort} onChange={onSort} />}
       {groups.map((g, i) => (
         <div key={g.force ?? `other-${i}`} className="flex flex-col gap-2">
           {groups.length > 1 && (
@@ -81,12 +93,10 @@ function SideColumn({ title, tone, cards, summary, extra, empty, sortieId, readO
               {g.allied && <StatusTag tone="keyword">Allied</StatusTag>}
             </h3>
           )}
-          {g.units.map(c => (
-            <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} pv={c.pv} edgeTokens={c.edgeTokens}
-              open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
-          ))}
+          {g.units.map(card)}
         </div>
       ))}
+      <DestroyedFold count={destroyed.length}>{destroyed.map(card)}</DestroyedFold>
     </section>
   )
 }
@@ -99,8 +109,10 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   const battle = sortieBattle(sortie.battle)
   const readOnly = sortie.status !== 'draft'
   const tablet = useMediaQuery('(min-width: 768px)')
-  const { view: { open: openIds, phoneSide, tabletView }, update, toggleCard, closeAll } =
-    usePlayView<{ open: string[]; phoneSide: Side; tabletView: View }>('aces-play-view', sortie.id, { open: [], phoneSide: 'player', tabletView: 'both' })
+  const { view: { open: openIds, phoneSide, tabletView, sort }, update, toggleCard, closeAll } =
+    usePlayView<{ open: string[]; phoneSide: Side; tabletView: View; sort: Record<Side, TargetSort> }>('aces-play-view', sortie.id,
+      { open: [], phoneSide: 'player', tabletView: 'both', sort: { player: NO_SORT, opposing: NO_SORT } })
+  const sortFor = (side: Side) => ({ sort: sort[side], onSort: (s: TargetSort) => update({ sort: { ...sort, [side]: s } }) })
   const cardsRef = useRef<HTMLDivElement>(null)
   // The side switcher sticks to the top; switching from deep in a list jumps to the top of the cards.
   const toTopOfCards = () => {
@@ -138,12 +150,12 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
   }
 
   const playerColumn = (
-    <SideColumn title="Player Force" tone="text-active" cards={player} summary={playerSummary} sortieId={sortie.id} readOnly={readOnly}
+    <SideColumn side="player" {...sortFor('player')} title="Player Force" tone="text-active" cards={player} summary={playerSummary} sortieId={sortie.id} readOnly={readOnly}
       openIds={openIds} onToggle={toggleCard}
       empty={<>No Fielded Units yet. Choose them in <Link href={`/sortie/${sortie.id}/step/setup-5`} className="text-result underline">Sortie Setup step 5</Link>.</>} />
   )
   const opposingColumn = (
-    <SideColumn title="Opposing Force" tone="text-result" cards={opposing} summary={opposingSummary} extra={`${opposingForcePv(sortie.opposingForce ?? [])} PV`}
+    <SideColumn side="opposing" {...sortFor('opposing')} title="Opposing Force" tone="text-result" cards={opposing} summary={opposingSummary} extra={`${opposingForcePv(sortie.opposingForce ?? [])} PV`}
       sortieId={sortie.id} readOnly={readOnly} openIds={openIds} onToggle={toggleCard}
       empty={<>No enemy units yet. Add them in <Link href={`/sortie/${sortie.id}/step/setup-6`} className="text-result underline">Sortie Setup step 6</Link>.</>} />
   )
