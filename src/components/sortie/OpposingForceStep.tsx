@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
 import { DEFAULT_OPPOSING_SKILL, groupByForce, opposingForcePv, opposingTemplate, opposingUnitPv } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
+import { UploadNoteText } from '@/components/roster/ForceFile'
+import type { UploadNote } from '@/components/roster/ForceFile'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
 import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
 import { unitFromEntry, unitListName } from '@/lib/unit-list/convert'
@@ -107,7 +109,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
   // Units from a sortie's second book force (or its allies) sit under their own force's name.
   const groups = groupByForce(force)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [note, setNote] = useState<UploadNote | null>(null)
   // The campaign book and the Opposing Force list come first; the unit search waits for "+ Add enemy units".
   const [mode, setMode] = useState<'pick' | null>(null)
   const [picked, setPicked] = useState<UnitListEntry | null>(null)
@@ -119,11 +121,12 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
     if (!file) return
     try {
       const list = await loadOpposingUnitListFile().then(f => f.units).catch(() => [])
-      const { units, unmatched } = importForce(await file.text(), list)
+      const { units, unmatched, warning } = importForce(await file.text(), list)
       units.forEach(u => addOpposingCopies(sortie.id, opposingTemplate(u, u.skill), 1))
       setNote({
         ok: true,
         text: `${units.length} unit${units.length === 1 ? '' : 's'} uploaded.${unmatched.length ? ` Not on the unit list: ${unmatched.join(', ')}.` : ''}`,
+        warning,
       })
     } catch (err) {
       setNote({ ok: false, text: err instanceof Error ? err.message : 'The file could not be uploaded.' })
@@ -159,7 +162,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
       <p className="m-0 text-[13px] text-text-secondary">
         Upload a MegaMek .mul or MekBay CSV, a Unit Builder file, or an Opposing Force downloaded from this app, e.g. built on your PC.
       </p>
-      {note && <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'm-0 text-sm text-text-secondary' : 'm-0 text-sm text-danger'}>{note.text}</p>}
+      {note && <UploadNoteText note={note} />}
 
       <BookForce sortie={sortie} />
 

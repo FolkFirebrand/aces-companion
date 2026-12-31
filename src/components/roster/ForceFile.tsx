@@ -23,7 +23,7 @@ export function downloadForceFile(units: Unit[], campaignName: string) {
  * Upload a force built elsewhere, e.g. a MegaMek .mul or a force file from this app. Shares the Opposing Force's
  * importer (#40); units not on the unit list still come in, with the stats the file gives.
  */
-export type UploadNote = { ok: boolean; text: string }
+export type UploadNote = { ok: boolean; text: string; warning?: string }
 
 /** `opposing`: match against the list with emplacements, which only an Opposing Force fields. */
 export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUpload: (units: ForceUnit[]) => void; onNote: (note: UploadNote) => void; opposing?: boolean }) {
@@ -35,11 +35,12 @@ export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUplo
     if (!file) return
     try {
       const list = await (opposing ? loadOpposingUnitListFile().then(f => f.units) : loadUnitList()).catch(() => [])
-      const { units: uploaded, unmatched } = importForce(await file.text(), list)
+      const { units: uploaded, unmatched, warning } = importForce(await file.text(), list)
       onUpload(uploaded)
       onNote({
         ok: true,
         text: `${uploaded.length} unit${uploaded.length === 1 ? '' : 's'} uploaded.${unmatched.length ? ` Not on the unit list: ${unmatched.join(', ')}.` : ''}`,
+        warning,
       })
     } catch (err) {
       onNote({ ok: false, text: err instanceof Error ? err.message : 'The file could not be uploaded.' })
@@ -53,6 +54,16 @@ export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUplo
         Upload a force file ›
       </button>
       <input ref={fileRef} type="file" onChange={handleUpload} className="hidden" aria-hidden="true" tabIndex={-1} />
+    </>
+  )
+}
+
+/** What an upload brought in, and any warning about the file. */
+export function UploadNoteText({ note }: { note: UploadNote }) {
+  return (
+    <>
+      <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'm-0 text-sm text-text-secondary' : 'm-0 text-sm text-danger'}>{note.text}</p>
+      {note.warning && <p role="alert" className="m-0 border-l-2 border-danger pl-2 text-sm text-text-primary">{note.warning}</p>}
     </>
   )
 }
