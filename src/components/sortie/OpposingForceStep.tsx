@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
 import { DEFAULT_OPPOSING_SKILL, groupByForce, opposingForcePv, opposingTemplate, opposingUnitPv } from '@/lib/opposing-force'
+import type { OpposingTemplate } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
 import { UploadNoteText, useSaveUpload } from '@/components/roster/ForceFile'
 import type { UploadNote } from '@/components/roster/ForceFile'
@@ -23,14 +24,18 @@ import { UnitPhoto } from '@/components/roster/UnitPhoto'
 const TYPE_LABELS: Record<UnitType, string> = { BattleMech: "'Mech", 'Combat Vehicle': 'Vehicle', 'Battle Armor': 'Battle armor', 'Conventional Infantry': 'Infantry', Emplacement: 'Emplacement' }
 const SKILLS = [0, 1, 2, 3, 4, 5, 6, 7]
 
-function statLine(u: Omit<OpposingUnit, 'baseName'>) {
+export function statLine(u: Omit<OpposingUnit, 'baseName'>) {
   const damage = u.damageText?.join('/') ?? (u.damage ? `${u.damage.short}/${u.damage.medium}/${u.damage.long}` : null)
   return [TYPE_LABELS[u.unitType], `Size ${u.size}`, u.armor !== undefined ? `A${u.armor} S${u.structure ?? 0}` : null, damage, `${opposingUnitPv(u)} PV`, `Skill ${u.skill}`]
     .filter(Boolean).join(' · ')
 }
 
-function EnemyRow({ sortieId, unit }: { sortieId: string; unit: OpposingUnit }) {
-  const { updateOpposingUnit, removeOpposingUnit } = useCampaignStore()
+/** One unit in a force: tap it to rename it or set its Skill. */
+export function ForceUnitRow({ unit, onChange, onRemove }: {
+  unit: OpposingUnit
+  onChange: (partial: Partial<Pick<OpposingUnit, 'nameAndVariant' | 'skill'>>) => void
+  onRemove: () => void
+}) {
   const [editing, setEditing] = useState(false)
   return (
     <div className="flex flex-col border-b border-line py-2 gap-2">
@@ -44,23 +49,80 @@ function EnemyRow({ sortieId, unit }: { sortieId: string; unit: OpposingUnit }) 
           </span>
           <span className="text-[13px] text-text-secondary">{statLine(unit)}</span>
         </button>
-        <button type="button" onClick={() => removeOpposingUnit(sortieId, unit.id)} aria-label={`Remove ${unit.nameAndVariant}`}
+        <button type="button" onClick={onRemove} aria-label={`Remove ${unit.nameAndVariant}`}
           className="w-touch h-touch shrink-0 text-text-secondary hover:text-danger">✕</button>
       </div>
       {editing && (
         <div className="grid grid-cols-[1fr_auto] gap-2 items-end pl-[50px]">
           <label className="flex flex-col gap-1">
             <span className="field-label text-text-secondary">Name</span>
-            <TextInput id={`enemy-name-${unit.id}`} value={unit.nameAndVariant} onChange={nameAndVariant => updateOpposingUnit(sortieId, unit.id, { nameAndVariant })} />
+            <TextInput id={`enemy-name-${unit.id}`} value={unit.nameAndVariant} onChange={nameAndVariant => onChange({ nameAndVariant })} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="field-label text-text-secondary">Skill</span>
-            <Select id={`enemy-skill-${unit.id}`} value={String(unit.skill)} onChange={v => updateOpposingUnit(sortieId, unit.id, { skill: Number(v) })}>
+            <Select id={`enemy-skill-${unit.id}`} value={String(unit.skill)} onChange={v => onChange({ skill: Number(v) })}>
               {SKILLS.map(s => <option key={s} value={s}>{s}</option>)}
             </Select>
           </label>
         </div>
       )}
+    </div>
+  )
+}
+
+function EnemyRow({ sortieId, unit }: { sortieId: string; unit: OpposingUnit }) {
+  const { updateOpposingUnit, removeOpposingUnit } = useCampaignStore()
+  return <ForceUnitRow unit={unit} onChange={partial => updateOpposingUnit(sortieId, unit.id, partial)} onRemove={() => removeOpposingUnit(sortieId, unit.id)} />
+}
+
+/** Search the unit list and add a unit, with as many copies as the table fields. `emplacements` lists those too. */
+export function AddUnitsPanel({ title, emplacements = false, onAdd, onClose }: {
+  title: string
+  emplacements?: boolean
+  onAdd: (template: OpposingTemplate, copies: number) => void
+  onClose: () => void
+}) {
+  const [picked, setPicked] = useState<UnitListEntry | null>(null)
+  const [copies, setCopies] = useState(1)
+
+  function addPicked() {
+    if (!picked) return
+    onAdd(opposingTemplate(unitFromEntry(picked)), copies)
+    setPicked(null)
+    setCopies(1)
+    onClose()
+  }
+
+  return (
+    <div className="flex flex-col gap-3 p-3.5 bg-surface border border-line">
+      <span className="font-label font-bold text-sm tracking-[1px] text-active">{title}</span>
+      {picked ? (
+        <>
+          <div className="flex items-center gap-2.5 pb-2 border-b border-line">
+            <span className="flex-1 flex flex-col">
+              <span className="font-label font-bold text-[15px]">{unitListName(picked)}</span>
+              <span className="text-[13px] text-text-secondary">Size {picked.size} · A{picked.armor} S{picked.structure} · {picked.damage.join('/')} · {picked.pv} PV</span>
+            </span>
+            <button type="button" onClick={() => setPicked(null)} className="field-label text-result min-h-touch px-1">Change</button>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="field-label text-text-secondary">Copies</span>
+            <span className="flex items-center gap-2.5">
+              <button type="button" aria-label="Fewer copies" disabled={copies <= 1} onClick={() => setCopies(c => c - 1)}
+                className="w-touch h-touch border border-active text-active font-label font-bold text-lg disabled:border-line disabled:text-text-disabled">−</button>
+              <span className="font-display font-bold text-2xl w-7 text-center">{copies}</span>
+              <button type="button" aria-label="More copies" disabled={copies >= 12} onClick={() => setCopies(c => c + 1)}
+                className="w-touch h-touch border border-active text-active font-label font-bold text-lg disabled:border-line disabled:text-text-disabled">+</button>
+            </span>
+          </div>
+          <DossierButton variant="primary" className="h-touch text-base" onClick={addPicked}>
+            Add {copies === 1 ? '1 unit' : `${copies} units`}
+          </DossierButton>
+        </>
+      ) : (
+        <UnitListPicker emplacements={emplacements} myUnits="all" onPick={entry => { setPicked(entry); setCopies(1) }} />
+      )}
+      <DossierButton variant="secondary" className="self-start border-line text-text-secondary" onClick={() => { setPicked(null); onClose() }}>Cancel</DossierButton>
     </div>
   )
 }
@@ -113,8 +175,6 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
   const saveUpload = useSaveUpload()
   // The campaign book and the Opposing Force list come first; the unit search waits for "+ Add enemy units".
   const [mode, setMode] = useState<'pick' | null>(null)
-  const [picked, setPicked] = useState<UnitListEntry | null>(null)
-  const [copies, setCopies] = useState(1)
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -139,14 +199,6 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
     })
     const name = (campaign.name || 'campaign').toLowerCase().replace(/[^a-z0-9]+/g, '-')
     downloadTextFile(`${name}_sortie-${sortie.sortieNumber}_opposing-force.json`, forceFileContents(units, 'opposing'))
-  }
-
-  function addPicked() {
-    if (!picked) return
-    addOpposingCopies(sortie.id, opposingTemplate(unitFromEntry(picked)), copies)
-    setPicked(null)
-    setCopies(1)
-    setMode(null)
   }
 
   return (
@@ -197,36 +249,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
       )}
 
       {mode === 'pick' && (
-        <div className="flex flex-col gap-3 p-3.5 bg-surface border border-line">
-          <span className="font-label font-bold text-sm tracking-[1px] text-active">ADD ENEMY UNITS</span>
-          {picked ? (
-            <>
-              <div className="flex items-center gap-2.5 pb-2 border-b border-line">
-                <span className="flex-1 flex flex-col">
-                  <span className="font-label font-bold text-[15px]">{unitListName(picked)}</span>
-                  <span className="text-[13px] text-text-secondary">Size {picked.size} · A{picked.armor} S{picked.structure} · {picked.damage.join('/')} · {picked.pv} PV</span>
-                </span>
-                <button type="button" onClick={() => setPicked(null)} className="field-label text-result min-h-touch px-1">Change</button>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="field-label text-text-secondary">Copies</span>
-                <span className="flex items-center gap-2.5">
-                  <button type="button" aria-label="Fewer copies" disabled={copies <= 1} onClick={() => setCopies(c => c - 1)}
-                    className="w-touch h-touch border border-active text-active font-label font-bold text-lg disabled:border-line disabled:text-text-disabled">−</button>
-                  <span className="font-display font-bold text-2xl w-7 text-center">{copies}</span>
-                  <button type="button" aria-label="More copies" disabled={copies >= 12} onClick={() => setCopies(c => c + 1)}
-                    className="w-touch h-touch border border-active text-active font-label font-bold text-lg disabled:border-line disabled:text-text-disabled">+</button>
-                </span>
-              </div>
-              <DossierButton variant="primary" className="h-touch text-base" onClick={addPicked}>
-                Add {copies === 1 ? '1 unit' : `${copies} units`}
-              </DossierButton>
-            </>
-          ) : (
-            <UnitListPicker emplacements myUnits="all" onPick={entry => { setPicked(entry); setCopies(1) }} />
-          )}
-          <DossierButton variant="secondary" className="self-start border-line text-text-secondary" onClick={() => { setPicked(null); setMode(null) }}>Cancel</DossierButton>
-        </div>
+        <AddUnitsPanel title="ADD ENEMY UNITS" emplacements onAdd={(template, copies) => addOpposingCopies(sortie.id, template, copies)} onClose={() => setMode(null)} />
       )}
 
       <p className="m-0 text-[13px] text-text-secondary">

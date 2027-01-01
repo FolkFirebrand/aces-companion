@@ -10,7 +10,20 @@ import { SaveMenu } from './SaveMenu'
 
 // The welcome page and the setup wizard come before there's a campaign to navigate.
 function outsideCampaign(pathname: string): boolean {
-  return pathname === '/' || pathname.startsWith('/setup') || inWolfnet(pathname)
+  return pathname === '/' || pathname.startsWith('/setup') || inWolfnet(pathname) || inQuickBattle(pathname)
+}
+
+export function inQuickBattle(pathname: string): boolean {
+  return pathname === '/quick-battle' || pathname.startsWith('/quick-battle/')
+}
+
+/** Quick Battle: one game with no campaign. Wide screens only (extra wide beside a campaign's tabs); phones start it from the welcome page. */
+function QuickBattleLink({ wide = false }: { wide?: boolean }) {
+  return (
+    <Link href="/quick-battle" className={cn('hidden field-label text-result whitespace-nowrap min-h-touch items-center', wide ? 'xl:flex' : 'sm:flex')}>
+      Quick Battle &gt;
+    </Link>
+  )
 }
 
 export function inWolfnet(pathname: string): boolean {
@@ -39,10 +52,12 @@ export function TopBar() {
   const campaign = useCampaignStore(s => s.campaign)
   const draft = useCampaignStore(s => s.setupDraft)
   const wolfnet = inWolfnet(pathname)
+  const quickBattle = inQuickBattle(pathname)
   if (pathname === '/') {
     return (
       <div className="bg-surface-deep border-b border-line">
-        <div className="max-w-6xl mx-auto px-gutter min-h-12 flex items-center justify-end">
+        <div className="max-w-6xl mx-auto px-gutter min-h-12 flex items-center justify-end gap-6">
+          <QuickBattleLink />
           <ModuleSwitch wolfnet={false} />
         </div>
       </div>
@@ -55,9 +70,9 @@ export function TopBar() {
   return (
     <div className="bg-surface-deep border-b border-line">
       <div className="max-w-6xl mx-auto px-gutter min-h-12 flex items-center gap-6">
-        {/* Back to the module's home: the welcome page, where campaigns are started and loaded, or Wolfnet's forces. */}
-        <Link href={wolfnet ? '/wolfnet' : '/'} className="field-label text-active min-w-0 min-h-touch flex items-center gap-2">
-          <span className="truncate">{wolfnet ? 'WOLFNET 350' : forceName || 'NEW FORCE'}</span>
+        {/* Back to the module's home: the welcome page, where campaigns are started and loaded, Wolfnet's forces, or the Quick Battle's. */}
+        <Link href={wolfnet ? '/wolfnet' : quickBattle ? '/quick-battle' : '/'} className="field-label text-active min-w-0 min-h-touch flex items-center gap-2">
+          <span className="truncate">{wolfnet ? 'WOLFNET 350' : quickBattle ? 'QUICK BATTLE' : forceName || 'NEW FORCE'}</span>
           {wolfnet && <BetaTag />}
         </Link>
         {(inCampaign || wolfnet) && (
@@ -86,8 +101,9 @@ export function TopBar() {
               WARCHEST <span className="text-active">{selectWarchestBalance(campaign)} SP</span> · {selectDifficultyName(campaign).toUpperCase()}
             </span>
           )}
+          {!wolfnet && !quickBattle && <QuickBattleLink wide={inCampaign} />}
           <ModuleSwitch wolfnet={wolfnet} />
-          {!wolfnet && <SaveMenu />}
+          {!wolfnet && !quickBattle && <SaveMenu />}
         </div>
       </div>
     </div>

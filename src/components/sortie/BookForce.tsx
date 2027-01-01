@@ -9,6 +9,7 @@ import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
 import { unitListName } from '@/lib/unit-list/convert'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import type { Sortie } from '@/lib/types'
+import type { OpposingTemplate } from '@/lib/opposing-force'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { Select } from '@/components/sortie/fields'
@@ -72,13 +73,31 @@ function BookGroup({ book, group, entries, byId, labelled }: {
 /** Sortie Setup step 6: the Opposing Force a campaign book sortie lists, loaded in one tap. */
 export function BookForce({ sortie }: { sortie: Sortie }) {
   const { campaign, addOpposingCopies, updateCampaignMeta } = useCampaignStore()
-  const book = campaignBookFor(campaign.campaignBook)
-  const force = sortie.opposingForce ?? []
+  const keywords = useMemo(() => campaign.sorties.flatMap(s => s.keywordsGained), [campaign.sorties])
+  return (
+    <BookForcePicker bookId={campaign.campaignBook} onBookChange={id => updateCampaignMeta({ campaignBook: id })}
+      sortieNumber={sortie.sortieNumber} keywords={keywords} forceCount={(sortie.opposingForce ?? []).length}
+      onAdd={templates => templates.forEach(t => addOpposingCopies(sortie.id, t, 1))} />
+  )
+}
+
+/**
+ * A campaign book sortie's forces, loaded in one tap. `sortieNumber` picks the matching sortie to start with;
+ * `keywords` are those already gained, which can add units; `forceCount` is how many units the force already has.
+ */
+export function BookForcePicker({ bookId, onBookChange, sortieNumber = '', keywords = [], forceCount, onAdd }: {
+  bookId: string | undefined
+  onBookChange: (id: string) => void
+  sortieNumber?: string
+  keywords?: string[]
+  forceCount: number
+  onAdd: (templates: OpposingTemplate[]) => void
+}) {
+  const book = campaignBookFor(bookId)
   const [entries, setEntries] = useState<UnitListEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [number, setNumber] = useState(() => bookSortieFor(book, sortie.sortieNumber)?.number ?? 0)
+  const [number, setNumber] = useState(() => bookSortieFor(book, sortieNumber)?.number ?? 0)
   const picked = book.sorties.find(s => s.number === number)
-  const keywords = useMemo(() => campaign.sorties.flatMap(s => s.keywordsGained), [campaign.sorties])
   const [keyword, setKeyword] = useState(() => !!picked?.keyword && hasKeyword(keywords, picked.keyword.name))
   const [note, setNote] = useState<string | null>(null)
 
@@ -98,8 +117,8 @@ export function BookForce({ sortie }: { sortie: Sortie }) {
   }
 
   function pickBook(id: string) {
-    updateCampaignMeta({ campaignBook: id })
-    show(bookSortieFor(campaignBookFor(id), sortie.sortieNumber))
+    onBookChange(id)
+    show(bookSortieFor(campaignBookFor(id), sortieNumber))
   }
 
   const groups = picked ? bookForceGroups(picked, keyword) : []
@@ -113,7 +132,7 @@ export function BookForce({ sortie }: { sortie: Sortie }) {
     const results = groups.map(g => bookForceTemplates(g.units, entries, labelled ? { force: bookForceName(book, g), ...(g.allied ? { allied: true as const } : {}) } : undefined))
     const templates = results.flatMap(r => r.templates)
     const missing = results.flatMap(r => r.missing)
-    templates.forEach(t => addOpposingCopies(sortie.id, t, 1))
+    onAdd(templates)
     setNote(`${templates.length} unit${templates.length === 1 ? '' : 's'} added from sortie ${pad(picked.number)}.${missing.length ? ` Not on the unit list: ${missing.join(', ')}.` : ''}`)
   }
 
@@ -160,9 +179,9 @@ export function BookForce({ sortie }: { sortie: Sortie }) {
             <>
               {groups.map((g, i) => <BookGroup key={i} book={book} group={g} entries={entries} byId={byId} labelled={labelled} />)}
               <DossierButton variant="primary" className="h-touch text-base" onClick={load} disabled={!entries}>
-                {force.length ? `Add these ${count} units` : `Load these ${count} units`}
+                {forceCount ? `Add these ${count} units` : `Load these ${count} units`}
               </DossierButton>
-              {force.length > 0 && !note && <p className="m-0 text-[13px] text-text-secondary">They join the {force.length} enemy unit{force.length === 1 ? '' : 's'} already below.</p>}
+              {forceCount > 0 && !note && <p className="m-0 text-[13px] text-text-secondary">They join the {forceCount} enemy unit{forceCount === 1 ? '' : 's'} already below.</p>}
             </>
           )}
           {note && <p role="status" className="m-0 text-sm text-text-secondary">{note}</p>}
