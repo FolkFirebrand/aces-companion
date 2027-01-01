@@ -35,6 +35,7 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
     return [{
       unit, record: unitBattle(battle, unit.id), pilotName: pilot?.callsign ?? null,
       skill: pilot ? selectPilotSkill(pilot) : CREW_SKILL, edgeTokens: pilot ? selectPilotEdgeTokens(pilot) : undefined,
+      ...(pilot ? { pilot: { callsign: pilot.callsign, edgeAbilities: pilot.edgeAbilitiesLearned.filter(Boolean) } } : {}),
     }]
   })
   const opposing: PlayCard[] = (sortie.opposingForce ?? []).map(u => ({

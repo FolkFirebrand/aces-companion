@@ -11,7 +11,7 @@ import type { Unit, UnitBattle } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { BattleCard } from './BattleCard'
-import type { BattleCardActions } from './BattleCard'
+import type { BattleCardActions, BattleCardPilot } from './BattleCard'
 import { DestroyedFold, TargetSortBar } from './TargetSort'
 import { EndRoundDialog } from './EndRoundDialog'
 import { cn } from '@/lib/utils'
@@ -23,6 +23,8 @@ export interface PlayCard {
   skill: number
   /** The Named Pilot's Edge Tokens stat; only piloted Player Force cards have one (#45). */
   edgeTokens?: number
+  /** The Named Pilot, shown at the foot of the open card; campaign sorties only. */
+  pilot?: BattleCardPilot
   /** The book force a card belongs to, when the side fields more than one. */
   force?: string
   allied?: true
@@ -62,7 +64,7 @@ function SideColumn({ side, title, tone, cards, summary, extra, empty, actionsFo
   const { active, destroyed } = splitDestroyed(cards)
   const groups = groupByForce(active).map(g => ({ ...g, units: sortTargets(g.units, sort) }))
   const card = (c: PlayCard) => (
-    <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} pv={c.pv} edgeTokens={c.edgeTokens}
+    <BattleCard key={c.unit.id} actions={actionsFor(c.unit.id)} unit={c.unit} record={c.record} pilotName={c.pilotName} skill={c.skill} pv={c.pv} edgeTokens={c.edgeTokens} pilot={c.pilot}
       open={openIds.includes(c.unit.id)} onToggle={() => onToggle(c.unit.id)} readOnly={readOnly} />
   )
   return (

@@ -238,7 +238,13 @@ export interface BattleCardToggle {
   onToggle: () => void
 }
 
-export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, onToggle, readOnly, edgeTokens, tags = [], toggles = [] }: {
+/** A campaign Named Pilot, named at the foot of the open card with their Edge Abilities. */
+export interface BattleCardPilot {
+  callsign: string
+  edgeAbilities: string[]
+}
+
+export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, onToggle, readOnly, edgeTokens, pilot, tags = [], toggles = [] }: {
   actions: BattleCardActions
   unit: Unit
   record: UnitBattle
@@ -251,6 +257,8 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
   readOnly: boolean
   /** The Named Pilot's Edge Tokens stat (#45); absent for crews and enemies. */
   edgeTokens?: number
+  /** The Named Pilot flying it in a campaign sortie; absent for crews, enemies and Quick Battle. */
+  pilot?: BattleCardPilot
   /** Extra tags beside the unit's name. */
   tags?: string[]
   /** Extra chips on the open card; not shown read-only. */
@@ -273,6 +281,8 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
   const onBar = headerBar ? 'bg-surface-deep border-0' : ''
   const [notesOpen, setNotesOpen] = useState(record.notes !== '')
   const heatShown = mech && shown.heat > 0
+  // An emplacement's card TMM, as on the open card; anything else shows TMM after crits and heat.
+  const closedTmm = emplacement ? unit.tmm : committedReadout.tmm
 
   const edge = edgeTokens !== undefined && edgeTokens > 0 && (
     <>
@@ -308,6 +318,9 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
             {/* Movement, damage and OV on the closed card; the open card has them in the stat row. */}
             {!open && !!unit.move?.length && (
               <> · <span className={cn(committedReadout.move !== committedReadout.baseMove && 'text-danger')}>MV {committedReadout.move}</span></>
+            )}
+            {!open && closedTmm !== null && closedTmm !== undefined && (
+              <> · <span className={cn(!emplacement && closedTmm !== unit.tmm && 'text-danger')}>TMM {String(closedTmm).replace('-', '−')}</span></>
             )}
             {!open && !readout.missingStats && (
               <>
@@ -534,6 +547,16 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
             <div className="px-2 pb-2">
               <label htmlFor={`notes-${unit.id}`} className="sr-only">Notes</label>
               <TextInput id={`notes-${unit.id}`} value={record.notes} disabled={readOnly} onChange={notes => actions.setNotes(notes)} />
+            </div>
+          )}
+
+          {pilot && (
+            <div className="px-2.5 py-1.5 border-t border-line flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span><span className="field-label text-[11px] tracking-[1.5px] text-text-secondary">Pilot </span><span className="font-label font-bold text-[13px]">{pilot.callsign}</span></span>
+              <span className="field-label text-[11px] tracking-[1.5px] text-text-secondary">Edge Abilities</span>
+              {pilot.edgeAbilities.length > 0
+                ? pilot.edgeAbilities.map(a => <StatusTag key={a} tone="keyword">{a}</StatusTag>)
+                : <span className="text-text-secondary">None</span>}
             </div>
           )}
 
