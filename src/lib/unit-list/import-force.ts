@@ -13,7 +13,12 @@ export interface ForceImport {
   units: ForceUnit[]
   /** Names of units with no match in the unit list; they come in as custom units. */
   unmatched: string[]
+  /** Something about the file to tell the player, e.g. that its units came in without Point Values. */
+  warning?: string
 }
+
+export const CBT_EXPORT_WARNING = 'This is a Classic BattleTech export, so it has no Alpha Strike stats or Point Value. '
+  + 'Units not on the unit list came in with 0 PV. For Aces, export your force from MekBay’s Alpha Strike view instead.'
 
 export function forceFileContents(units: ForceUnit[], kind: 'player' | 'opposing', now = new Date()): string {
   return JSON.stringify({ format: FORCE_FILE_FORMAT, version: 1, kind, exportedAt: now.toISOString(), units }, null, 2)
@@ -81,6 +86,7 @@ const isMekBayCsv = (text: string) => {
 }
 
 // MekBay's CSV export: a header row (group,chassis,model,pilot,skill,…,PV,…,TP,…,SZ,…,specials,…) and a row per unit.
+// Its Classic BattleTech export has BV in place of PV and none of the Alpha Strike stats.
 function readMekBayCsv(text: string, list: UnitListEntry[]): ForceImport {
   const [header, ...rows] = csvRows(text)
   const column = (name: string) => header.findIndex(h => h.trim().toLowerCase() === name.toLowerCase())
@@ -110,6 +116,7 @@ function readMekBayCsv(text: string, list: UnitListEntry[]): ForceImport {
     }
     result.units.push({ ...unit, ...(skill !== undefined ? { skill } : {}) })
   }
+  if (at.pv < 0 && column('BV') >= 0 && result.unmatched.length) result.warning = CBT_EXPORT_WARNING
   return result
 }
 

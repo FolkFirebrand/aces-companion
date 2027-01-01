@@ -13,7 +13,7 @@ import { loadUnitList } from '@/lib/unit-list/load'
 import type { Unit } from '@/lib/types'
 import { UnitListPicker } from './UnitListPicker'
 import { UnitPhoto } from './UnitPhoto'
-import { UploadForceLink } from './ForceFile'
+import { UploadForceLink, UploadNoteText } from './ForceFile'
 import type { UploadNote } from './ForceFile'
 import { cn } from '@/lib/utils'
 
@@ -74,7 +74,7 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
         countOf={entry => units.filter(u => u.unitListId === entry.id).length}
         aside={<UploadForceLink opposing={opposing} onNote={setNote} onUpload={uploaded => uploaded.forEach(u => onAdd({ ...u, id: uuidv4(), pilotId: null }))} />}
       />
-      {note && <p role={note.ok ? 'status' : 'alert'} className={cn('m-0 text-sm', note.ok ? 'text-text-secondary' : 'text-danger')}>{note.text}</p>}
+      {note && <UploadNoteText note={note} />}
 
       <div className="flex flex-col border-t border-line">
         <span className="field-label text-text-secondary pt-2.5 pb-1">{opposing ? 'Enemy units' : 'Your force'}</span>

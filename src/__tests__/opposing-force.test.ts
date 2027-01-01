@@ -3,7 +3,7 @@ import { useCampaignStore } from '@/store/campaign'
 import { selectCampaignLog, selectWarchestBalance } from '@/store/selectors'
 import { ALL_STEP_IDS } from '@/lib/steps'
 import { addCopies, checkListUnits, opposingForcePv, opposingTemplate } from '@/lib/opposing-force'
-import { forceFileContents, importForce } from '@/lib/unit-list/import-force'
+import { CBT_EXPORT_WARNING, forceFileContents, importForce } from '@/lib/unit-list/import-force'
 import { convertCatalog } from '@/lib/unit-list/convert'
 import type { CatalogUnit } from '@/lib/unit-list/convert'
 import type { OpposingListUnit, OpposingUnit, Unit } from '@/lib/types'
@@ -153,6 +153,17 @@ describe('uploading a force', () => {
     ])
     expect(units[1]).toMatchObject({ unitType: 'BattleMech', pvAtSkill4: 51, size: 4, ene: false })
     expect(unmatched).toEqual(['Atlas AS7-00 (Jurn)'])
+  })
+
+  it('warns that MekBay’s Classic BattleTech export has no PV for units not on the unit list', () => {
+    const header = 'group,chassis,model,pilot,gunnery,piloting,wounds,BV,totalBV,year,tonnage,type,armor,structure,walk,jump,components'
+    const row = (chassis: string, model: string) => `Lance,${chassis},${model},,4,5,0,1000,1000,3025,55,Mek,100,50,5,0,"Medium Laser:RA"`
+
+    const mixed = importForce([header, row('Hunchback', 'HBK-4G'), row('Warhammer', 'Hellfire')].join('\n'), LIST)
+    expect(mixed.units[1]).toMatchObject({ nameAndVariant: 'Warhammer Hellfire', pvAtSkill4: 0 })
+    expect(mixed.warning).toBe(CBT_EXPORT_WARNING)
+
+    expect(importForce([header, row('Hunchback', 'HBK-4G')].join('\n'), LIST).warning).toBeUndefined()
   })
 
   it('explains when a file is not a force, or holds no units', () => {
