@@ -2,7 +2,9 @@
 
 import { useRef } from 'react'
 import { forceFileContents, importForce } from '@/lib/unit-list/import-force'
-import type { ForceUnit } from '@/lib/unit-list/import-force'
+import type { ForceImport, ForceUnit } from '@/lib/unit-list/import-force'
+import type { MyUnitsMerge } from '@/lib/my-units'
+import { useMyUnitsStore } from '@/store/my-units'
 import { loadOpposingUnitListFile, loadUnitList } from '@/lib/unit-list/load'
 import { downloadTextFile } from '@/lib/campaign-io'
 import type { Unit } from '@/lib/types'
@@ -23,11 +25,33 @@ export function downloadForceFile(units: Unit[], campaignName: string) {
  * Upload a force built elsewhere, e.g. a MegaMek .mul or a force file from this app. Shares the Opposing Force's
  * importer (#40); units not on the unit list still come in, with the stats the file gives.
  */
-export type UploadNote = { ok: boolean; text: string; warning?: string }
+export type UploadNote = { ok: boolean; text: string; warning?: string; saved?: string }
+
+/** Tells that My Units are saved in this browser only, wherever they're saved or listed. */
+export const MY_UNITS_LOCAL_NOTICE = 'My Units are saved in this browser only. They’re lost if you clear browsing data, use a private window '
+  + 'or switch devices. Download a Campaign File to keep them safe: it carries My Units too.'
+
+/** The note for an upload: what came in, and what was saved to My Units. */
+export function uploadNote({ units, unmatched, warning }: ForceImport, merge: MyUnitsMerge): UploadNote {
+  const versions = merge.versions.map(v => ` ${v.name} differs from the one in My Units, so it was saved as ${v.savedAs}.`).join('')
+  return {
+    ok: true,
+    text: `${units.length} unit${units.length === 1 ? '' : 's'} uploaded.${unmatched.length ? ` Not on the unit list: ${unmatched.join(', ')}.` : ''}`,
+    warning,
+    ...(merge.saved.length ? { saved: `Saved ${merge.saved.length} to My Units.${versions}` } : {}),
+  }
+}
+
+/** Saves an upload's Custom Units to My Units and gives the note to show. */
+export function useUploadNote() {
+  const add = useMyUnitsStore(s => s.add)
+  return (result: ForceImport) => uploadNote(result, add(result.custom))
+}
 
 /** `opposing`: match against the list with emplacements, which only an Opposing Force fields. */
 export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUpload: (units: ForceUnit[]) => void; onNote: (note: UploadNote) => void; opposing?: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const noteFor = useUploadNote()
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -35,13 +59,9 @@ export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUplo
     if (!file) return
     try {
       const list = await (opposing ? loadOpposingUnitListFile().then(f => f.units) : loadUnitList()).catch(() => [])
-      const { units: uploaded, unmatched, warning } = importForce(await file.text(), list)
-      onUpload(uploaded)
-      onNote({
-        ok: true,
-        text: `${uploaded.length} unit${uploaded.length === 1 ? '' : 's'} uploaded.${unmatched.length ? ` Not on the unit list: ${unmatched.join(', ')}.` : ''}`,
-        warning,
-      })
+      const result = importForce(await file.text(), list)
+      onUpload(result.units)
+      onNote(noteFor(result))
     } catch (err) {
       onNote({ ok: false, text: err instanceof Error ? err.message : 'The file could not be uploaded.' })
     }
@@ -64,6 +84,7 @@ export function UploadNoteText({ note }: { note: UploadNote }) {
     <>
       <p role={note.ok ? 'status' : 'alert'} className={note.ok ? 'm-0 text-sm text-text-secondary' : 'm-0 text-sm text-danger'}>{note.text}</p>
       {note.warning && <p role="alert" className="m-0 border-l-2 border-danger pl-2 text-sm text-text-primary">{note.warning}</p>}
+      {note.saved && <p className="m-0 border-l-2 border-result pl-2 text-sm text-text-primary">{note.saved} {MY_UNITS_LOCAL_NOTICE}</p>}
     </>
   )
 }

@@ -2,6 +2,7 @@
 // availability from the Master Unit List (ADR 0012).
 // Only type imports here: the build script runs this file directly in Node.
 import type { Unit, UnitType } from '@/lib/types'
+import type { MyUnit } from '@/lib/my-units'
 
 /** Alpha Strike unit types an Aces force may include. */
 export const ACES_UNIT_TYPES = { BM: 'BattleMech', CV: 'Combat Vehicle', BA: 'Battle Armor', CI: 'Conventional Infantry' } as const satisfies Record<string, UnitType>
@@ -88,6 +89,8 @@ export interface UnitListEntry {
   rules?: RulesLevel
   /** Factions the unit is available to: each pair is an index into the file's factions and a bitmask of ERAS positions. */
   factions?: [faction: number, eras: number][]
+  /** Set on a Custom Unit from My Units listed beside the unit list; it has no factions, so availability filters drop it. */
+  myUnit?: MyUnit
 }
 
 export interface UnitListFile {
@@ -617,6 +620,8 @@ function damageNumber(text: string): number {
 
 /** A Unit for the Player Force, filled in from a unit-list entry. */
 export function unitFromEntry(entry: UnitListEntry): Omit<Unit, 'id'> {
+  // A Custom Unit from My Units: the force gets its own copy, still not on the unit list (ADR 0013).
+  if (entry.myUnit) return { ...entry.myUnit.unit, nameAndVariant: unitListName(entry), pilotId: null, totalSpEarned: 0 }
   return {
     nameAndVariant: unitListName(entry),
     // Aces's own lists hold only its four types; other formats map IndustrialMechs and ProtoMechs to the nearest card.

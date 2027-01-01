@@ -3,6 +3,7 @@
 import { useCampaignStore } from '@/store/campaign'
 import { selectCanEditStartingForce } from '@/store/selectors'
 import { DifficultySettings } from './DifficultySettings'
+import { MyUnitsPanel } from './MyUnitsPanel'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { LoadCampaignFile, useDownloadBackup } from '@/components/campaign/LoadCampaignFile'
 import { NewCampaignButtons } from '@/components/welcome/NewCampaignButtons'
@@ -48,7 +49,7 @@ export function ExportPanel() {
       <div className="border border-bt-border rounded p-4 bg-bt-surface space-y-4">
         <h2 className="text-bt-accent">Data</h2>
         <p className="text-sm text-bt-text-primary/60">
-          Download a Campaign File to back up your campaign or move it to another device.
+          Download a Campaign File to back up your campaign and My Units, or move them to another device.
         </p>
         <div className="flex flex-col sm:flex-row gap-3">
           <DossierButton variant="primary" onClick={downloadCampaignFile} className="sm:flex-1">
@@ -57,6 +58,8 @@ export function ExportPanel() {
           <LoadCampaignFile label="Load Campaign File" className="sm:flex-1 h-button-primary" />
         </div>
       </div>
+
+      <MyUnitsPanel />
 
       {/* New campaign */}
       <div className="border border-bt-border rounded p-4 bg-bt-surface space-y-4">

@@ -39,7 +39,7 @@ An extra Player Force PV penalty (−10% to −40%) based on the Named Pilots' c
 The rulebook from the BattleTech: Aces box set; the source every step in the app follows.
 
 **Campaign File**:
-A downloaded backup of one whole campaign, which can be loaded on any device to continue it or to start a new campaign with the same force.
+A downloaded backup of one whole campaign, which can be loaded on any device to continue it or to start a new campaign with the same force. It also carries My Units.
 _Avoid_: Export, save file, JSON
 
 **Existing Force**:
@@ -97,8 +97,12 @@ A fixed gun position (TP BD on its card, e.g. the Scouring Sands Light and Mediu
 _Avoid_: Turret, bunker, building
 
 **Custom Unit**:
-A unit entered by hand rather than picked from the unit list, e.g. a homebrew design or one the list doesn't have.
-_Avoid_: Typed-in unit, manual unit
+A unit not on the unit list, brought in by uploading a force file, e.g. a homebrew design built in MekBay. Older campaigns may hold some entered by hand.
+_Avoid_: Typed-in unit, manual unit, homebrew
+
+**My Units**:
+The Custom Units saved on this device from past uploads, shared by every campaign, searchable beside the unit list, and carried in Campaign Files. A force picked from it holds its own copy. The same name with different stats is a different version, numbered "(2)", "(3)" and so on.
+_Avoid_: Unit library, saved units, custom unit list
 
 **Era**:
 A span of BattleTech history used to filter the unit list, named and dated as on the Master Unit List (e.g. Clan Invasion, 3050–3061; ADR 0012).

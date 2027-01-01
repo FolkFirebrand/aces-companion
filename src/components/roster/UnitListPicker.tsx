@@ -8,6 +8,8 @@ import { unitIconUrl } from '@/lib/unit-list/icons'
 import { OptionalNumberInput, Select, TextInput } from '@/components/sortie/fields'
 import { StatusTag } from '@/components/dossier/StatusTag'
 import { UnitStats } from './UnitStats'
+import { hasCardStats, myUnitEntry } from '@/lib/my-units'
+import { useMyUnitsStore } from '@/store/my-units'
 import { cn } from '@/lib/utils'
 
 const TYPE_LABELS: Record<ListTypeCode, string> = { BM: "'Mech", CV: 'Vehicle', BA: 'B. Armor', CI: 'Infantry', IM: 'Ind. Mech', PM: 'ProtoMech', BD: 'Emplace.' }
@@ -73,9 +75,10 @@ export type PickerPreset = Partial<Pick<Filters, 'factions' | 'era'>>
  * result opens its full stats and its + button picks it; `aside` sits right of the Filters button. `allTypes` adds
  * IndustrialMechs and ProtoMechs, which Aces forces can't include; `emplacements` adds the emplacements an Opposing
  * Force may field; `preset` sets filters to start with. `countOf` gives how many of an entry the force holds, shown
- * as ×N beside its + button; a tapped + also flashes its row.
+ * as ×N beside its + button; a tapped + also flashes its row. `myUnits` lists My Units too, while the player keeps them
+ * included: `priced` leaves out those with no PV, e.g. for buying (ADR 0013).
  */
-export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Search the unit list', tapToAdd = false, aside, allTypes = false, emplacements = false, preset, countOf }: {
+export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Search the unit list', tapToAdd = false, aside, allTypes = false, emplacements = false, preset, countOf, myUnits }: {
   onPick: (entry: UnitListEntry) => void
   initialText?: string
   pvLeft?: number
@@ -86,8 +89,23 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
   emplacements?: boolean
   preset?: PickerPreset
   countOf?: (entry: UnitListEntry) => number
+  myUnits?: 'all' | 'priced'
 }) {
-  const [units, setUnits] = useState<UnitListEntry[] | null>(null)
+  const [listUnits, setUnits] = useState<UnitListEntry[] | null>(null)
+  const mine = useMyUnitsStore(s => s.units)
+  const includeMine = useMyUnitsStore(s => s.include)
+  const setIncludeMine = useMyUnitsStore(s => s.setInclude)
+  const listTypes: readonly string[] = Object.keys(allTypes ? LIST_UNIT_TYPES : emplacements ? OPPOSING_UNIT_TYPES : ACES_UNIT_TYPES)
+  const mineHere = myUnits ? mine.map(myUnitEntry).filter(e => listTypes.includes(e.type) && (myUnits === 'all' || e.pv > 0)) : []
+  const mineKey = mineHere.map(e => e.id).join()
+  // My Units sit among the list's units in name order, so search, filters and sorting treat them alike.
+  const units = useMemo(
+    () => (listUnits && includeMine && mineHere.length
+      ? [...listUnits, ...mineHere].sort((a, b) => unitListName(a).localeCompare(unitListName(b)))
+      : listUnits),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mineHere is new each render; mineKey says when it changed
+    [listUnits, includeMine, mineKey],
+  )
   const [factions, setFactions] = useState<UnitListFaction[]>([])
   const [error, setError] = useState('')
   const [text, setText] = useState(initialText)
@@ -146,6 +164,12 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
         )}
         {aside && <div className="ml-auto min-h-touch flex items-center">{aside}</div>}
       </div>
+      {mineHere.length > 0 && (
+        <label className="self-start min-h-touch flex items-center gap-2 cursor-pointer text-sm">
+          <input type="checkbox" checked={includeMine} onChange={e => setIncludeMine(e.target.checked)} className="w-5 h-5 accent-[var(--color-active)]" />
+          Include My Units ({mineHere.length})
+        </label>
+      )}
       {!showFilters && active.length > 0 && (
         <div className="flex flex-wrap gap-1.5" aria-label="Filters on">
           {active.map(f => (
@@ -322,8 +346,13 @@ export function UnitListPicker({ onPick, initialText = '', pvLeft, label = 'Sear
                 <span className="flex-1 flex flex-col min-w-0">
                   <span className="font-label font-bold text-[15px] tracking-[0.5px] truncate">{unitListName(e)}</span>
                   <span className="text-[13px] text-text-secondary">
-                    {TYPE_LABELS[e.type]} · Size {e.size} · {moveText(e)} · A{e.armor} S{e.structure} · {e.damage.join('/')}
-                    {e.ov > 0 && <span className="text-danger"> · OV{e.ov}</span>}{e.role ? ` · ${e.role}` : ''}
+                    {e.myUnit && <StatusTag tone="computed" className="mr-1.5 py-0 text-[11px]">{e.pv > 0 ? 'Mine' : 'Mine · No PV'}</StatusTag>}
+                    {e.myUnit && !hasCardStats(e.myUnit.unit)
+                      ? <>{TYPE_LABELS[e.type]}{e.tons ? ` · ${e.tons} tons` : ''} · No card stats</>
+                      : <>
+                        {TYPE_LABELS[e.type]} · Size {e.size} · {moveText(e)} · A{e.armor} S{e.structure} · {e.damage.join('/')}
+                        {e.ov > 0 && <span className="text-danger"> · OV{e.ov}</span>}{e.role ? ` · ${e.role}` : ''}
+                      </>}
                   </span>
                 </span>
                 {pv}
@@ -385,8 +414,9 @@ function UnitListCard({ id, entry }: { id: string; entry: UnitListEntry }) {
         <div className="flex flex-wrap gap-1.5">
           <StatusTag tone="neutral">{unit.unitType}</StatusTag>
           <StatusTag tone="neutral">Size {unit.size}</StatusTag>
-          <StatusTag tone="neutral">{unit.pvAtSkill4} PV at Skill 4</StatusTag>
+          <StatusTag tone="neutral">{unit.pvAtSkill4 > 0 || !entry.myUnit ? `${unit.pvAtSkill4} PV at Skill 4` : 'No PV'}</StatusTag>
           {entry.omni && <StatusTag tone="neutral">Omni</StatusTag>}
+          {entry.myUnit && <StatusTag tone="computed">My Units</StatusTag>}
         </div>
         <UnitStats unit={unit} />
       </div>
