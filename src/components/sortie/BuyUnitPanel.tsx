@@ -39,7 +39,8 @@ export function BuyUnitPanel({ onBuy, onCancel }: { onBuy: (unit: Unit) => void;
 
   return (
     <div className="flex flex-col gap-3 p-3.5 bg-surface border border-line">
-      <UnitListPicker label="Buy a unit" onPick={setPicked} />
+      {/* A Custom Unit with no PV would cost nothing, so only priced ones can be bought. */}
+      <UnitListPicker label="Buy a unit" onPick={setPicked} myUnits="priced" />
       <DossierButton variant="secondary" className="self-start" onClick={onCancel}>Cancel</DossierButton>
     </div>
   )

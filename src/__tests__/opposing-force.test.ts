@@ -6,6 +6,7 @@ import { addCopies, checkListUnits, opposingForcePv, opposingTemplate } from '@/
 import { CBT_EXPORT_WARNING, forceFileContents, importForce } from '@/lib/unit-list/import-force'
 import { convertCatalog } from '@/lib/unit-list/convert'
 import type { CatalogUnit } from '@/lib/unit-list/convert'
+import { myUnitStats } from '@/lib/my-units'
 import type { OpposingListUnit, OpposingUnit, Unit } from '@/lib/types'
 
 function store() {
@@ -135,7 +136,9 @@ describe('uploading a force', () => {
   it('round-trips the app’s own force file', () => {
     const units = [{ ...HUNCHBACK, unitListId: 'BMHunchback_HBK4G', skill: 3 }, { ...JENNER }]
 
-    expect(importForce(forceFileContents(units, 'opposing'), LIST)).toEqual({ units, unmatched: ['Jenner JR7-D'] })
+    expect(importForce(forceFileContents(units, 'opposing'), LIST)).toEqual({
+      units, unmatched: ['Jenner JR7-D'], custom: [{ name: 'Jenner JR7-D', unit: myUnitStats(JENNER), index: 1 }],
+    })
   })
 
   it('reads MekBay’s CSV export, taking Skill from the file and stats for units not on the unit list', () => {

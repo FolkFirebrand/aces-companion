@@ -21,8 +21,9 @@ import { reconfiguredUnit, selectCanPilot, selectSortieUnit } from './selectors'
 import type { OmniReconfiguration } from './selectors'
 import {
   CAMPAIGN_SCHEMA_VERSION, UPGRADE_STEPS, runUpgrades, createCampaignFile,
-  readCampaignFile, hasCampaignData,
+  readCampaignFile, hasCampaignData, campaignFileMyUnits,
 } from '@/lib/campaign-file'
+import { useMyUnitsStore } from './my-units'
 import type { CampaignFile, ReadCampaignFileResult, SavedData } from '@/lib/campaign-file'
 
 function defaultCampaign(): Campaign {
@@ -869,11 +870,15 @@ export const useCampaignStore = create<CampaignStore>()(
           }
         }),
 
-      exportCampaignFile: (now = new Date()) => createCampaignFile(get().campaign, now),
+      // My Units are this device's, not the campaign's, but the Campaign File is their backup too (ADR 0013).
+      exportCampaignFile: (now = new Date()) => createCampaignFile(get().campaign, now, useMyUnitsStore.getState().units),
 
       readCampaignFile: (text) => readCampaignFile(text, get().campaign),
 
-      loadCampaignFile: (file) => set({ campaign: settle(file.campaign) }),
+      loadCampaignFile: (file) => {
+        useMyUnitsStore.getState().add(campaignFileMyUnits(file))
+        set({ campaign: settle(file.campaign) })
+      },
 
       hasCampaignData: () => hasCampaignData(get().campaign),
 

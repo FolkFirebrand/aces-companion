@@ -70,8 +70,9 @@ export function ForceBuilder({ units, onAdd, onRemove, isCarried = () => false, 
         tapToAdd
         emplacements={opposing}
         pvLeft={unlimited || limit === null ? undefined : unspent}
+        myUnits="all"
         onPick={entry => onAdd({ id: uuidv4(), ...unitFromEntry(entry) })}
-        countOf={entry => units.filter(u => u.unitListId === entry.id).length}
+        countOf={entry => units.filter(u => (entry.myUnit ? !u.unitListId && u.nameAndVariant === entry.chassis : u.unitListId === entry.id)).length}
         aside={<UploadForceLink opposing={opposing} onNote={setNote} onUpload={uploaded => uploaded.forEach(u => onAdd({ ...u, id: uuidv4(), pilotId: null }))} />}
       />
       {note && <UploadNoteText note={note} />}
@@ -142,6 +143,8 @@ export function ChassisCheckButton({ units }: { units: Unit[] }) {
   const [checked, setChecked] = useState<{ force: string; result: ChassisCheck | null } | null>(null)
   const force = units.map(u => u.id).join()
   const result = checked?.force === force ? checked.result : undefined
+  // Custom Units uploaded without a PV fit under any limit, so the check points them out (it never blocks the force).
+  const noPv = units.filter(u => !u.unitListId && u.pvAtSkill4 <= 0).map(u => u.nameAndVariant)
 
   async function check() {
     try {
@@ -165,6 +168,9 @@ export function ChassisCheckButton({ units }: { units: Unit[] }) {
             : result.problems.map(p => <span key={p} className="text-danger">✕ {p}</span>)}
           {result.unchecked.length > 0 && (
             <span className="text-text-secondary">Not on the unit list, so not checked: {result.unchecked.join(', ')}.</span>
+          )}
+          {noPv.length > 0 && (
+            <span className="text-danger">✕ No PV: {noPv.join(', ')}. Set their PV on the unit cards on the Roster.</span>
           )}
         </div>
       )}

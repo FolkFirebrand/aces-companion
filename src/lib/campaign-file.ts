@@ -1,4 +1,6 @@
 import type { Campaign } from './types'
+import { readMyUnits } from './my-units'
+import type { IncomingUnit, MyUnit } from './my-units'
 import { DIFFICULTY_LEVELS, STARTING_SP, unspentPvSp } from './rules'
 import { ALL_STEP_IDS } from './steps'
 
@@ -201,6 +203,13 @@ export interface CampaignFile {
   exportedAt: string
   latestSortie: SortiePoint | null
   campaign: Campaign
+  /** This device's My Units, shared by every campaign, so the file backs them up too (ADR 0013). Loading adds them. */
+  myUnits?: MyUnit[]
+}
+
+/** A Campaign File's My Units as Custom Units to add to this device's, under the usual name-and-stats rule. */
+export function campaignFileMyUnits(file: CampaignFile): IncomingUnit[] {
+  return (file.myUnits ?? []).map(m => ({ name: m.baseName, unit: m.unit, ...(m.bv !== undefined ? { bv: m.bv } : {}) }))
 }
 
 export interface OlderThanBrowser {
@@ -228,13 +237,14 @@ function slug(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 }
 
-export function createCampaignFile(campaign: Campaign, now: Date): { fileName: string; contents: string } {
+export function createCampaignFile(campaign: Campaign, now: Date, myUnits: MyUnit[] = []): { fileName: string; contents: string } {
   const latest = latestSortie(campaign)
   const file: CampaignFile = {
     schemaVersion: CAMPAIGN_SCHEMA_VERSION,
     exportedAt: now.toISOString(),
     latestSortie: latest,
     campaign,
+    ...(myUnits.length ? { myUnits } : {}),
   }
   const name = slug(campaign.name) || slug(campaign.forceName) || 'campaign'
   const progress = latest ? `after-sortie-${latest.sortieNumber}` : 'setup'
@@ -288,6 +298,8 @@ export function readCampaignFile(text: string, browserCampaign: Campaign): ReadC
     latestSortie: latestSortie(upgraded.campaign),
     campaign: upgraded.campaign,
   }
+  const myUnits = readMyUnits(upgraded.myUnits)
+  if (myUnits.length) file.myUnits = myUnits
   return { ok: true, file, olderThanBrowser: compareWithBrowser(file, browserCampaign) }
 }
 

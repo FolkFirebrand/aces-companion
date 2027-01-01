@@ -55,7 +55,7 @@ export function AddUnitForm({ onAdd, onCancel, unitList = false, submitLabel = '
     return (
       <div className="flex flex-col gap-3.5 p-3.5 bg-surface border border-line">
         <div className="font-label font-bold text-sm tracking-[1px] text-active">ADD A UNIT</div>
-        <UnitListPicker onPick={pick} pvLeft={pvLeft} />
+        <UnitListPicker onPick={pick} pvLeft={pvLeft} myUnits="all" />
         <div className="flex flex-wrap gap-2">
           <DossierButton variant="secondary" onClick={() => setPicking(false)}>+ Custom unit</DossierButton>
           <DossierButton variant="secondary" onClick={onCancel}>Cancel</DossierButton>

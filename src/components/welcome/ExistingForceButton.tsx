@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { useCampaignStore } from '@/store/campaign'
+import { useMyUnitsStore } from '@/store/my-units'
+import { campaignFileMyUnits } from '@/lib/campaign-file'
 import type { Campaign } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
 import { useDownloadBackup } from '@/components/campaign/LoadCampaignFile'
@@ -37,6 +39,7 @@ export function ExistingForceButton() {
     }
     setError('')
     setChoosing(false)
+    useMyUnitsStore.getState().add(campaignFileMyUnits(result.file))
     begin(result.file.campaign)
   }
 
