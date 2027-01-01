@@ -191,6 +191,11 @@ export interface BattleMarks {
   fireControl: number
   mp: number
   weapons: number
+  /**
+   * Vehicles: Weapons hits taken before the first Engine hit, so −1s and the halving apply in the order they happened.
+   * Records saved before this was kept have 0: the Engine hit came first.
+   */
+  weaponsBeforeEngine: number
   ammoHit: boolean
   /**
    * Vehicle hits that change move, in the order they happened (#44): each −2" and half-move motive hit, and each

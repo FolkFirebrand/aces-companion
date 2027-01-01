@@ -1,9 +1,10 @@
 // Play mode (v2): a sortie's battle, card by card. Effects are derived from the marks, never stored (ADR 0007).
-// Heat and critical-hit effects follow the formulas of BattleTech Tools' Alpha Strike play mode (GPL; see NOTICE).
+// Heat and critical-hit effects follow the formulas of BattleTech Tools' Alpha Strike play mode (GPL; see NOTICE),
+// checked against Alpha Strike: Commander's Edition pp. 48–53 and 126, whose wording wins where they differ.
 import type { BattleMarks, DamageState, MoveHit, SortieBattle, Unit, UnitBattle } from './types'
 
 export const NO_MARKS: BattleMarks = {
-  armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, ammoHit: false, motive: [], immobilized: false,
+  armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, weaponsBeforeEngine: 0, ammoHit: false, motive: [], immobilized: false,
   edgeSpent: 0, specialsUsed: {},
 }
 
@@ -79,9 +80,14 @@ export function withMotiveCount(motive: MoveHit[], kind: MoveHit, count: number)
   return next
 }
 
-/** Sets a vehicle's Engine hits, listing them with its motive hits so they apply in order. */
-export function withVehicleEngine(marks: Pick<BattleMarks, 'motive'>, count: number): Pick<BattleMarks, 'engine' | 'motive'> {
-  return { engine: count, motive: withMotiveCount(marks.motive, 'engine', count) }
+/**
+ * Sets a vehicle's Engine hits, listing them with its motive hits so they apply in order. The first Engine hit notes
+ * how many Weapons hits came before it, so damage is halved at the right point.
+ */
+export function withVehicleEngine(marks: Pick<BattleMarks, 'motive' | 'engine' | 'weapons' | 'weaponsBeforeEngine'>, count: number):
+  Pick<BattleMarks, 'engine' | 'motive' | 'weaponsBeforeEngine'> {
+  const weaponsBeforeEngine = count === 0 ? 0 : marks.engine === 0 ? marks.weapons : marks.weaponsBeforeEngine
+  return { engine: count, motive: withMotiveCount(marks.motive, 'engine', count), weaponsBeforeEngine }
 }
 
 /** A vehicle's move-changing hits in the order they happened; Engine hits saved before they were listed come first. */
@@ -207,17 +213,68 @@ export function motiveRollModifier(unit: Pick<Unit, 'move'>): string {
   return known ? `${known[0]} +${known[1]}` : 'tracked/naval +0, wheeled/hover +1, VTOL/WiGE +2'
 }
 
-// Weapons hits: −1 damage each; a value that falls to exactly 0 becomes minimal damage (0*), and 0* hit again is 0.
-function damageAfterHits(text: string, hits: number, halve = false): string {
-  if ((!hits && !halve) || text === '–') return text
-  if (text === '0*') return hits ? '0' : text
-  const parsed = parseInt(text, 10)
-  if (!Number.isFinite(parsed)) return text
-  // A vehicle's engine hit halves its damage (rounded down) before weapons hits.
-  const value = halve ? Math.floor(parsed / 2) : parsed
-  if (!hits) return String(value)
-  const left = value - hits
-  return left === 0 ? '0*' : left < 0 ? '0' : String(left)
+/** A hit that changes damage values: a Weapons hit (−1) or a vehicle's first Engine hit (half). */
+type DamageStep = 'weapons' | 'halve'
+
+/**
+ * A damage value after its hits, in order (ASCE p. 51): a Weapons hit takes 1, to a minimum of 0; a vehicle Engine
+ * hit halves it, rounded down. Minimal damage (0*) goes to 0 either way (p. 48).
+ */
+function damageAfterSteps(text: string, steps: DamageStep[]): string {
+  if (!steps.length || !/^\d+\*?$/.test(text)) return text
+  let value = text === '0*' ? 0 : parseInt(text, 10)
+  for (const step of steps) value = step === 'weapons' ? Math.max(0, value - 1) : Math.floor(value / 2)
+  return String(value)
+}
+
+// Specials whose damage values drop with the unit's (ASCE pp. 48, 51); ARTX is its number of pieces.
+const DAMAGE_SPECIAL = /^(AC|FLK|HT|IF|LRM|SRM|TOR|REAR)((?:\d+\*?|-)(?:\/(?:\d+\*?|-))*)$/i
+const ARTILLERY_SPECIAL = /^(ART[A-Z]+-)(\d+)$/i
+
+// Splits at the commas not inside brackets: TUR(4/4/2,SRM2/2).
+function topLevelParts(text: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    else if (text[i] === ')') depth--
+    else if (text[i] === ',' && depth === 0) { parts.push(text.slice(start, i)); start = i + 1 }
+  }
+  return [...parts, text.slice(start)]
+}
+
+/** A special after damage-changing hits: IF2 → IF1, TUR(4/4/2,SRM2/2) → TUR(3/3/1,SRM1/1). Others are unchanged. */
+export function specialAfterSteps(code: string, steps: DamageStep[]): string {
+  if (!steps.length) return code
+  const values = (list: string) => list.split('/').map(v => damageAfterSteps(v, steps)).join('/')
+  const turret = /^TUR\((.*)\)$/i.exec(code)
+  if (turret) {
+    return `${code.slice(0, 4)}${topLevelParts(turret[1]).map(p => /^[\d/*-]+$/.test(p) ? values(p) : specialAfterSteps(p, steps)).join(',')})`
+  }
+  const damage = DAMAGE_SPECIAL.exec(code)
+  if (damage) return damage[1] + values(damage[2])
+  const artillery = ARTILLERY_SPECIAL.exec(code)
+  if (artillery) return artillery[1] + damageAfterSteps(artillery[2], steps)
+  return code
+}
+
+// Every damage value a special carries, for "no damage left".
+function specialValues(code: string): string[] {
+  const turret = /^TUR\((.*)\)$/i.exec(code)
+  if (turret) return topLevelParts(turret[1]).flatMap(p => /^[\d/*-]+$/.test(p) ? p.split('/') : specialValues(p))
+  const damage = DAMAGE_SPECIAL.exec(code)
+  if (damage) return damage[2].split('/')
+  const artillery = ARTILLERY_SPECIAL.exec(code)
+  return artillery ? [artillery[2]] : []
+}
+
+/** The damage-changing hits on a card, in order: a vehicle's Engine halving comes after the Weapons hits before it. */
+function damageSteps(marks: BattleMarks, vehicle: boolean): DamageStep[] {
+  const weapons = Array<DamageStep>(marks.weapons).fill('weapons')
+  if (!vehicle || marks.engine === 0) return weapons
+  const before = Math.min(marks.weaponsBeforeEngine, marks.weapons)
+  return [...weapons.slice(0, before), 'halve', ...weapons.slice(before)]
 }
 
 // MP hits halve move (rounded), losing at least 2"; TMM likewise, losing at least 1.
@@ -232,10 +289,12 @@ export interface CardReadout {
   sprint: string
   /** Ground move after damage, before heat: once it is 0, more move hits do nothing. */
   damagedMove: number | null
-  /** Every damage value is 0: more Weapons hits do nothing. */
+  /** Every damage value, specials' included, is 0: more Weapons hits do nothing. */
   noDamageLeft: boolean
   tmm: number | null
   damage: { range: (typeof RANGES)[number]; text: string; toHit: number }[]
+  /** The unit's specials as printed (`code`) and after Weapons and Engine hits (`text`). */
+  specials: { code: string; text: string }[]
   armorLeft: number
   structureLeft: number
   destroyed: boolean
@@ -253,8 +312,7 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   const heat = mech ? marks.heat : 0
   const mpHits = mech ? marks.mp : 0
   const fireControl = mech || vehicle ? marks.fireControl : 0
-  const weapons = marks.weapons
-  const vehicleEngine = vehicle && marks.engine > 0
+  const steps = damageSteps(marks, vehicle)
   const moveHits = vehicle ? vehicleMoveHits(marks) : []
   const immobilized = vehicle && marks.immobilized
 
@@ -286,15 +344,20 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
   const damageText = unit.damageText ?? (unit.damage ? [unit.damage.short, unit.damage.medium, unit.damage.long].map(String) : ['–', '–', '–'])
   const damage = RANGES.map((range, i) => ({
     range,
-    text: damageAfterHits(damageText[i] ?? '–', weapons, vehicleEngine),
+    text: damageAfterSteps(damageText[i] ?? '–', steps),
     toHit: skill + RANGE_MODIFIERS[i] + heat + fireControl * 2,
   }))
+  const specials = (unit.abilities ?? []).map(code => ({ code, text: specialAfterSteps(code, steps) }))
   const armorLeft = Math.max(0, (unit.armor ?? 0) - marks.armor)
   const structureLeft = Math.max(0, (unit.structure ?? 0) - marks.structure)
   const destroyed = isDestroyed(marks, unit)
+  // Forced Withdrawal crippling damage (ASCE p. 126).
+  const noDamage = (text: string | undefined) => text === undefined || text === '0' || text === '–'
   const crippled = !destroyed && !!unit.structure && (
-    (armorLeft === 0 && structureLeft * 2 <= unit.structure)
-    || (damage.every(d => d.text === '0') && damageText.some(t => t !== '0' && t !== '–'))
+    // No armor and half the starting structure (rounded up) or less; 1 structure is crippled once the armor is gone.
+    (armorLeft === 0 && structureLeft <= Math.ceil(unit.structure / 2) && marks.armor + marks.structure > 0)
+    // Medium and long damage down to 0, unless the card started with none at both.
+    || (noDamage(damage[1].text) && noDamage(damage[2].text) && !(noDamage(damageText[1]) && noDamage(damageText[2])))
     // Unable to move from damage; heat and Shutdown pass. A unit that never moved (an emplacement) isn't crippled by it.
     || (baseMoves.some(m => m.move > 0) && damagedMoves.every(m => m.move === 0))
   )
@@ -305,9 +368,10 @@ export function cardReadout(unit: CardUnit, marks: BattleMarks, skill: number): 
     // Alpha Strike sprinting: half again the ground move, rounded up.
     sprint: ground ? `${Math.ceil(ground * 1.5)}"` : ground === 0 ? '0"' : '–',
     damagedMove: damagedMoves[0]?.move ?? null,
-    noDamageLeft: damage.every(d => d.text === '0' || d.text === '–'),
+    noDamageLeft: [...damage.map(d => d.text), ...specials.flatMap(s => specialValues(s.text))].every(t => t === '0' || t === '–' || t === '-'),
     tmm,
     damage,
+    specials,
     armorLeft,
     structureLeft,
     destroyed,

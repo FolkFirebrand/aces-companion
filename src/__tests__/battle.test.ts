@@ -144,7 +144,7 @@ describe('the card readout', () => {
       move: '6"', sprint: '9"', tmm: 1,
       damage: [{ range: 'S', text: '5', toHit: 3 }, { range: 'M', text: '5', toHit: 5 }, { range: 'L', text: '2', toHit: 7 }],
       armorLeft: 10, structureLeft: 8, destroyed: false, shutdown: false, crippled: false, missingStats: false,
-      baseMove: '6"', damagedMove: 6, noDamageLeft: false,
+      baseMove: '6"', damagedMove: 6, noDamageLeft: false, specials: [{ code: 'IF1', text: 'IF1' }],
     })
   })
 
@@ -206,11 +206,20 @@ describe("'Mech critical hits", () => {
     expect(cardReadout(ATLAS, marks({ mp: 3 }), 4).move).toBe('0"')
   })
 
-  it('weapons: −1 damage each, through 0* to 0', () => {
+  it('weapons: −1 damage each, to a minimum of 0 (ASCE p. 51)', () => {
     expect(cardReadout(MAD_CAT, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['4', '4', '3'])
-    expect(cardReadout(ATLAS, marks({ weapons: 2 }), 4).damage.map(d => d.text)).toEqual(['3', '3', '0*'])
+    expect(cardReadout(ATLAS, marks({ weapons: 2 }), 4).damage.map(d => d.text)).toEqual(['3', '3', '0'])
     expect(cardReadout(ATLAS, marks({ weapons: 3 }), 4).damage.map(d => d.text)).toEqual(['2', '2', '0'])
     expect(cardReadout(ELEMENTAL, marks({}), 4).damage[2].text).toBe('0*')
+    expect(cardReadout(ELEMENTAL, marks({ weapons: 1 }), 4).damage[2].text).toBe('0')
+  })
+
+  it('weapons: specials with damage values drop by 1 each too', () => {
+    const unit = { ...MAD_CAT, abilities: ['CASE', 'IF2', 'LRM1/1/2', 'REAR1/1/-', 'TUR(4/4/2,SRM2/2)', 'ARTAIS-2', 'IF0*', 'HT1/-/-'] }
+    expect(cardReadout(unit, marks({}), 4).specials.map(s => s.text)).toEqual(unit.abilities)
+    expect(cardReadout(unit, marks({ weapons: 1 }), 4).specials.map(s => s.text))
+      .toEqual(['CASE', 'IF1', 'LRM0/0/1', 'REAR0/0/-', 'TUR(3/3/1,SRM1/1)', 'ARTAIS-1', 'IF0', 'HT0/-/-'])
+    expect(cardReadout(unit, marks({ weapons: 3 }), 4).specials.map(s => s.text)[1]).toBe('IF0')
   })
 
   it('engine: the second hit destroys the unit', () => {
@@ -234,9 +243,26 @@ describe('crippled (Alpha Strike Forced Withdrawal)', () => {
     expect(cardReadout(MAD_CAT, marks({ armor: 8, structure: 2 }), 4).crippled).toBe(true)
   })
 
-  it('when every damage value is reduced to 0', () => {
-    expect(cardReadout(MAD_CAT, marks({ weapons: 4 }), 4).crippled).toBe(false)
-    expect(cardReadout({ ...MAD_CAT, damageText: ['2', '1', '1'] }, marks({ weapons: 4 }), 4).crippled).toBe(true)
+  it('when armor is gone and structure is at half, rounded up, or less; 1 structure once the armor is gone', () => {
+    const five = { ...MAD_CAT, structure: 5 }
+    expect(cardReadout(five, marks({ armor: 8, structure: 1 }), 4).crippled).toBe(false)
+    expect(cardReadout(five, marks({ armor: 8, structure: 2 }), 4).crippled).toBe(true)
+    const one = { ...MAD_CAT, armor: 2, structure: 1 }
+    expect(cardReadout(one, marks({ armor: 1 }), 4).crippled).toBe(false)
+    expect(cardReadout(one, marks({ armor: 2 }), 4).crippled).toBe(true)
+    expect(cardReadout({ ...one, armor: 0 }, NO_MARKS, 4).crippled).toBe(false)
+  })
+
+  it('when medium and long damage are reduced to 0, short damage aside', () => {
+    expect(cardReadout(MAD_CAT, marks({ weapons: 3 }), 4).crippled).toBe(false)
+    expect(cardReadout({ ...MAD_CAT, damageText: ['4', '2', '1'] }, marks({ weapons: 2 }), 4).crippled).toBe(true)
+    expect(cardReadout({ ...MAD_CAT, damageText: ['3', '2', '0'] }, marks({ weapons: 2 }), 4).crippled).toBe(true)
+    expect(cardReadout({ ...MAD_CAT, damageText: ['2', '1', '0*'] }, marks({ weapons: 1 }), 4).crippled).toBe(true)
+  })
+
+  it('not by damage when the card started with no medium or long damage', () => {
+    expect(cardReadout({ ...MAD_CAT, damageText: ['2', '0', '0'] }, NO_MARKS, 4).crippled).toBe(false)
+    expect(cardReadout({ ...MAD_CAT, damageText: ['2', '0', '0'] }, marks({ weapons: 2 }), 4).crippled).toBe(false)
   })
 
   it('when damage leaves it unable to move (but not when merely shut down)', () => {
@@ -317,7 +343,9 @@ const TANK: Unit = {
 describe('vehicle critical hits and motive damage', () => {
   it('engine: halves move, TMM and damage (rounded down); the second hit destroys', () => {
     expect(cardReadout(TANK, marks({ engine: 1 }), 4)).toMatchObject({ move: '5"t', tmm: 1, destroyed: false })
-    expect(cardReadout(TANK, marks({ engine: 1 }), 4).damage.map(d => d.text)).toEqual(['1', '1', '0*'])
+    expect(cardReadout(TANK, marks({ engine: 1 }), 4).damage.map(d => d.text)).toEqual(['1', '1', '0'])
+    expect(cardReadout({ ...TANK, abilities: ['IF3', 'SRM2/2', 'CASE'] }, marks({ engine: 1 }), 4).specials.map(s => s.text))
+      .toEqual(['IF1', 'SRM1/1', 'CASE'])
     expect(cardReadout(TANK, marks({ engine: 2 }), 4).destroyed).toBe(true)
   })
 
@@ -383,8 +411,8 @@ describe('hits past the printed bubbles, applied in order', () => {
   })
 
   it('lists vehicle Engine hits with the motive hits, last in, first out', () => {
-    expect(withVehicleEngine({ motive: ['minus2'] }, 1)).toEqual({ engine: 1, motive: ['minus2', 'engine'] })
-    expect(withVehicleEngine({ motive: ['minus2', 'engine'] }, 0)).toEqual({ engine: 0, motive: ['minus2'] })
+    expect(withVehicleEngine(marks({ motive: ['minus2'] }), 1)).toEqual({ engine: 1, motive: ['minus2', 'engine'], weaponsBeforeEngine: 0 })
+    expect(withVehicleEngine(marks({ motive: ['minus2', 'engine'], engine: 1 }), 0)).toEqual({ engine: 0, motive: ['minus2'], weaponsBeforeEngine: 0 })
   })
 
   it('removes one hit from the log, Engine hits included', () => {
@@ -398,9 +426,21 @@ describe('hits past the printed bubbles, applied in order', () => {
     expect(moveSteps(20, ['engine', 'engine'])).toEqual([20, 10, 10])
   })
 
-  it('says when Weapons hits can do nothing more', () => {
-    expect(cardReadout(TANK, marks({ weapons: 2 }), 4).noDamageLeft).toBe(false)
-    expect(cardReadout(TANK, marks({ weapons: 3 }), 4).noDamageLeft).toBe(true)
+  it('applies Engine and Weapons hits to damage in the order they happened', () => {
+    const three = { ...TANK, damageText: ['3', '3', '3'] as [string, string, string] }
+    const engineFirst = withVehicleEngine(marks({}), 1)
+    expect(cardReadout(three, marks({ ...engineFirst, weapons: 1 }), 4).damage[0].text).toBe('0')
+    const weaponsFirst = withVehicleEngine(marks({ weapons: 1 }), 1)
+    expect(weaponsFirst.weaponsBeforeEngine).toBe(1)
+    expect(cardReadout(three, marks({ ...weaponsFirst, weapons: 1 }), 4).damage[0].text).toBe('1')
+    // A second Engine hit keeps the first one's place.
+    expect(withVehicleEngine(marks({ ...weaponsFirst, weapons: 3 }), 2).weaponsBeforeEngine).toBe(1)
+  })
+
+  it('says when Weapons hits can do nothing more, specials included', () => {
+    expect(cardReadout(TANK, marks({ weapons: 1 }), 4).noDamageLeft).toBe(false)
+    expect(cardReadout(TANK, marks({ weapons: 2 }), 4).noDamageLeft).toBe(true)
+    expect(cardReadout({ ...TANK, abilities: ['IF3'] }, marks({ weapons: 2 }), 4).noDamageLeft).toBe(false)
   })
 })
 
@@ -521,20 +561,20 @@ describe('specials during play (#55)', () => {
 
 describe('battle armor, infantry and emplacement critical hits (Scouring Sands)', () => {
   it('weapons hits take 1 damage each from battle armor and infantry', () => {
-    expect(cardReadout(ELEMENTAL, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['1', '0*', '0'])
+    expect(cardReadout(ELEMENTAL, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['1', '0', '0'])
     const rifles: Unit = { ...ELEMENTAL, unitType: 'Conventional Infantry', damageText: ['1', '1', '0'] }
-    expect(cardReadout(rifles, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['0*', '0*', '0'])
+    expect(cardReadout(rifles, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['0', '0', '0'])
   })
 
   it('a weapons hit is a critical for the Damage State', () => {
-    expect(battleDamageState(marks({ weapons: 1 }), ELEMENTAL)).toBe('structure')
+    expect(battleDamageState(marks({ weapons: 1 }), { ...ELEMENTAL, damageText: ['3', '2', '1'] })).toBe('structure')
   })
 
   const EMPLACEMENT = { ...ATLAS, unitType: 'Emplacement' as const, size: 0, tmm: 0, move: [{ move: 0, type: '' }], armor: 4, structure: 4, damageText: ['1', '1', '1'] as [string, string, string] }
 
   it('an emplacement that never moves is not crippled by it', () => {
     expect(cardReadout(EMPLACEMENT, NO_MARKS, 4).crippled).toBe(false)
-    expect(cardReadout(EMPLACEMENT, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['0*', '0*', '0*'])
+    expect(cardReadout(EMPLACEMENT, marks({ weapons: 1 }), 4).damage.map(d => d.text)).toEqual(['0', '0', '0'])
     expect(cardReadout(EMPLACEMENT, marks({ weapons: 2 }), 4).crippled).toBe(true)
   })
 })

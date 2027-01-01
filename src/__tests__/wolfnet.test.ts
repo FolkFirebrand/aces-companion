@@ -137,7 +137,7 @@ describe('Margin of Victory', () => {
 })
 
 function emptyMarks() {
-  return { armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, ammoHit: false, motive: [], immobilized: false, edgeSpent: 0, specialsUsed: {} }
+  return { armor: 0, structure: 0, destroyed: false, heat: 0, engine: 0, fireControl: 0, mp: 0, weapons: 0, weaponsBeforeEngine: 0, ammoHit: false, motive: [], immobilized: false, edgeSpent: 0, specialsUsed: {} }
 }
 
 describe('Importing a force file', () => {

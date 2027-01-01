@@ -463,9 +463,20 @@ export function BattleCard({ actions, unit, record, pilotName, skill, pv, open, 
               )}
 
               <div className="flex flex-wrap items-center gap-1">
-                {(unit.abilities ?? []).map(a => {
+                {(unit.abilities ?? []).map((a, i) => {
                   const counter = specialCounter(a)
-                  if (!counter) return <span key={a} className={cn(chip, 'border-line bg-surface-deep text-text-primary')}>{a}</span>
+                  if (!counter) {
+                    // Weapons and vehicle Engine hits lower a special's damage values too: the live value, the printed one struck through.
+                    const now = committedReadout.specials[i].text
+                    const next = readout.specials[i].text
+                    return (
+                      <span key={a} className={cn(chip, 'bg-surface-deep text-text-primary', now !== next ? 'border-dashed border-danger' : 'border-line')}>
+                        {now !== a && <s className="text-text-secondary font-normal">{a}</s>}
+                        <span className={cn(now !== a && 'text-danger')}>{now}</span>
+                        {now !== a && <span className="sr-only">, reduced from {a}</span>}
+                      </span>
+                    )
+                  }
                   const used = shown.specialsUsed[a] ?? 0
                   const pendingUse = used !== (record.committed.specialsUsed[a] ?? 0)
                   const step = (change: 1 | -1) => actions.mark({ specialsUsed: withSpecialUse(shown.specialsUsed, a, change) })
