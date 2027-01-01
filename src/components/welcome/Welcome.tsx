@@ -8,6 +8,7 @@ import { latestSortie } from '@/lib/campaign-file'
 import { LoadCampaignFile } from '@/components/campaign/LoadCampaignFile'
 import { useHydrated } from '@/lib/useHydrated'
 import { NewCampaignButtons } from './NewCampaignButtons'
+import { QuickBattleButton } from './QuickBattleButton'
 
 const STEPS = [
   'Build your force and Named Pilots.',
@@ -57,6 +58,7 @@ export function Welcome() {
 
           <NewCampaignButtons />
           <LoadCampaignFile label="Continue from Campaign File" className="w-full h-12" onLoaded={() => router.push('/campaign')} />
+          <QuickBattleButton />
         </div>
       )}
 

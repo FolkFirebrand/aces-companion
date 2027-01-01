@@ -178,6 +178,12 @@ The Most Valuable Pilot chosen after a sortie, earning a 20 SP bonus that does n
 SP a Named Pilot earned in a previous campaign and brings into this one.
 _Avoid_: Legacy SP, imported SP
 
+## Quick Battle
+
+**Quick Battle**:
+One Aces game played with no campaign: both forces picked from the unit list, My Units, a campaign book's Opposing Force or an uploaded force file, then played on the same cards as Play the Sortie. Each unit has its own Skill; there are no Named Pilots, Support Points or sortie steps. A device keeps one, apart from any campaign and never in the Campaign File. A Rematch plays the same forces again with the damage cleared.
+_Avoid_: Skirmish, one-off sortie, standalone game
+
 ## Wolfnet 350
 
 The tournament module beside the campaign, following the community AS350 tournament rules. Terms follow those rules.
