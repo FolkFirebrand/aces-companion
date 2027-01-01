@@ -30,6 +30,8 @@ export interface MyUnitsMerge {
   saved: string[]
   /** New versions of a name already in My Units, and the name each was saved as. */
   versions: { name: string; savedAs: string }[]
+  /** For each incoming unit, the name it has in My Units, whether just saved or already there ('' for a blank name). */
+  names: string[]
 }
 
 /** The id prefix that marks a My Units entry among the unit list's. */
@@ -62,17 +64,25 @@ export function myUnitStats(unit: Omit<Unit, 'id'> & { skill?: number; bv?: numb
  */
 export function mergeMyUnits(existing: MyUnit[], incoming: IncomingUnit[], now: Date, newId: () => string): MyUnitsMerge {
   const units = [...existing]
-  const result: MyUnitsMerge = { units, saved: [], versions: [] }
+  const result: MyUnitsMerge = { units, saved: [], versions: [], names: [] }
   for (const { name, unit, bv } of incoming) {
     const baseName = name.trim()
-    if (!baseName) continue
+    if (!baseName) {
+      result.names.push('')
+      continue
+    }
     const sameNamed = units.filter(m => sameName(m.baseName) === sameName(baseName))
     const print = fingerprint(unit, bv)
-    if (sameNamed.some(m => fingerprint(m.unit, m.bv) === print)) continue
+    const there = sameNamed.find(m => fingerprint(m.unit, m.bv) === print)
+    if (there) {
+      result.names.push(myUnitName(there))
+      continue
+    }
     const version = sameNamed.length ? Math.max(...sameNamed.map(m => m.version)) + 1 : 1
     const saved: MyUnit = { id: newId(), baseName: sameNamed[0]?.baseName ?? baseName, version, savedAt: now.toISOString(), unit, ...(bv !== undefined ? { bv } : {}) }
     units.push(saved)
     result.saved.push(myUnitName(saved))
+    result.names.push(myUnitName(saved))
     if (version > 1) result.versions.push({ name: baseName, savedAs: myUnitName(saved) })
   }
   return result

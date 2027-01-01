@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useCampaignStore } from '@/store/campaign'
 import { useMyUnitsStore } from '@/store/my-units'
 import { mergeMyUnits, myUnitEntry, myUnitName, myUnitStats } from '@/lib/my-units'
@@ -6,7 +6,7 @@ import type { IncomingUnit, MyUnit, MyUnitStats } from '@/lib/my-units'
 import { importForce } from '@/lib/unit-list/import-force'
 import { searchUnitList, unitFromEntry } from '@/lib/unit-list/convert'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
-import { uploadNote } from '@/components/roster/ForceFile'
+import { uploadNote, useSaveUpload } from '@/components/roster/ForceFile'
 
 const NOW = new Date('2027-01-01T12:00:00Z')
 let n = 0
@@ -58,11 +58,23 @@ describe('saving Custom Units to My Units (ADR 0013)', () => {
 
   it('notes what was saved and flags a new version', () => {
     useMyUnitsStore.getState().add([incoming('Warhammer Hellfire')])
-    const result = { units: [], unmatched: ['Warhammer Hellfire'], custom: [incoming('Warhammer Hellfire', { armor: 9 })] }
+    const result = { units: [], unmatched: ['Warhammer Hellfire'], custom: [{ ...incoming('Warhammer Hellfire', { armor: 9 }), index: 0 }] }
 
     const note = uploadNote(result, useMyUnitsStore.getState().add(result.custom))
 
     expect(note.saved).toBe('Saved 1 to My Units. Warhammer Hellfire differs from the one in My Units, so it was saved as Warhammer Hellfire (2).')
+  })
+
+  it('names each uploaded Custom Unit as My Units does, new version or one already there', () => {
+    const row = (model: string, armor: number) => `Lance,Warhammer,${model},,4,40,,3,1,"8""",1,5,BM,${armor},3,3,2,`
+    const csv = (...rows: string[]) => ['group,chassis,model,pilot,skill,PV,role,SZ,OV,MV,TMM,Str,TP,Arm,dmgS,dmgM,dmgL,specials', ...rows].join('\n')
+    const saveUpload = renderHook(() => useSaveUpload()).result.current
+    saveUpload(importForce(csv(row('Hellfire', 6)), []))
+    saveUpload(importForce(csv(row('Hellfire', 7)), []))
+
+    const { units } = saveUpload(importForce(csv(row('Hellfire', 7), row('Hellfire', 9), row('WHM-6R', 5)), []))
+
+    expect(units.map(u => u.nameAndVariant)).toEqual(['Warhammer Hellfire (2)', 'Warhammer Hellfire (3)', 'Warhammer WHM-6R'])
   })
 })
 
@@ -78,6 +90,7 @@ describe('what uploads bring into My Units', () => {
     expect(units[0]).toMatchObject({ skill: 3, pvAtSkill4: 38, size: 2, ene: true, role: 'Skirmisher' })
     expect(custom).toEqual([{
       name: 'Homebrew HB-1',
+      index: 0,
       unit: expect.objectContaining({
         armor: 5, structure: 4, tmm: 2, overheat: 1, move: [{ move: 8, type: '' }, { move: 6, type: 'j' }],
         damageText: ['3', '3', '0*'], damage: { short: 3, medium: 3, long: 0, extreme: 0 }, abilities: ['CASE', 'ENE'],

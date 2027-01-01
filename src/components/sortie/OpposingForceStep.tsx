@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useCampaignStore } from '@/store/campaign'
 import { DEFAULT_OPPOSING_SKILL, groupByForce, opposingForcePv, opposingTemplate, opposingUnitPv } from '@/lib/opposing-force'
 import { importForce, forceFileContents } from '@/lib/unit-list/import-force'
-import { UploadNoteText, useUploadNote } from '@/components/roster/ForceFile'
+import { UploadNoteText, useSaveUpload } from '@/components/roster/ForceFile'
 import type { UploadNote } from '@/components/roster/ForceFile'
 import type { ForceUnit } from '@/lib/unit-list/import-force'
 import { loadOpposingUnitListFile } from '@/lib/unit-list/load'
@@ -110,7 +110,7 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
   const groups = groupByForce(force)
   const fileRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<UploadNote | null>(null)
-  const noteFor = useUploadNote()
+  const saveUpload = useSaveUpload()
   // The campaign book and the Opposing Force list come first; the unit search waits for "+ Add enemy units".
   const [mode, setMode] = useState<'pick' | null>(null)
   const [picked, setPicked] = useState<UnitListEntry | null>(null)
@@ -122,9 +122,9 @@ export function OpposingForceStep({ sortie }: { sortie: Sortie }) {
     if (!file) return
     try {
       const list = await loadOpposingUnitListFile().then(f => f.units).catch(() => [])
-      const result = importForce(await file.text(), list)
-      result.units.forEach(u => addOpposingCopies(sortie.id, opposingTemplate(u, u.skill), 1))
-      setNote(noteFor(result))
+      const { units, note } = saveUpload(importForce(await file.text(), list))
+      units.forEach(u => addOpposingCopies(sortie.id, opposingTemplate(u, u.skill), 1))
+      setNote(note)
     } catch (err) {
       setNote({ ok: false, text: err instanceof Error ? err.message : 'The file could not be uploaded.' })
     }

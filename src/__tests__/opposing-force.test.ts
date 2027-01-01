@@ -137,7 +137,7 @@ describe('uploading a force', () => {
     const units = [{ ...HUNCHBACK, unitListId: 'BMHunchback_HBK4G', skill: 3 }, { ...JENNER }]
 
     expect(importForce(forceFileContents(units, 'opposing'), LIST)).toEqual({
-      units, unmatched: ['Jenner JR7-D'], custom: [{ name: 'Jenner JR7-D', unit: myUnitStats(JENNER) }],
+      units, unmatched: ['Jenner JR7-D'], custom: [{ name: 'Jenner JR7-D', unit: myUnitStats(JENNER), index: 1 }],
     })
   })
 

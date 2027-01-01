@@ -42,16 +42,24 @@ export function uploadNote({ units, unmatched, warning }: ForceImport, merge: My
   }
 }
 
-/** Saves an upload's Custom Units to My Units and gives the note to show. */
-export function useUploadNote() {
+/**
+ * Saves an upload's Custom Units to My Units. Gives the units to add, each Custom Unit named as in My Units (so a
+ * second version comes in as "Name (2)"), and the note to show.
+ */
+export function useSaveUpload() {
   const add = useMyUnitsStore(s => s.add)
-  return (result: ForceImport) => uploadNote(result, add(result.custom))
+  return (result: ForceImport): { units: ForceUnit[]; note: UploadNote } => {
+    const merge = add(result.custom)
+    const units = [...result.units]
+    result.custom.forEach((c, i) => { if (merge.names[i]) units[c.index] = { ...units[c.index], nameAndVariant: merge.names[i] } })
+    return { units, note: uploadNote(result, merge) }
+  }
 }
 
 /** `opposing`: match against the list with emplacements, which only an Opposing Force fields. */
 export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUpload: (units: ForceUnit[]) => void; onNote: (note: UploadNote) => void; opposing?: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const noteFor = useUploadNote()
+  const saveUpload = useSaveUpload()
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -59,9 +67,9 @@ export function UploadForceLink({ onUpload, onNote, opposing = false }: { onUplo
     if (!file) return
     try {
       const list = await (opposing ? loadOpposingUnitListFile().then(f => f.units) : loadUnitList()).catch(() => [])
-      const result = importForce(await file.text(), list)
-      onUpload(result.units)
-      onNote(noteFor(result))
+      const { units, note } = saveUpload(importForce(await file.text(), list))
+      onUpload(units)
+      onNote(note)
     } catch (err) {
       onNote({ ok: false, text: err instanceof Error ? err.message : 'The file could not be uploaded.' })
     }

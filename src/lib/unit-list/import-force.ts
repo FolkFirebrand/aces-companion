@@ -15,8 +15,8 @@ export interface ForceImport {
   units: ForceUnit[]
   /** Names of units with no match in the unit list; they come in as custom units. */
   unmatched: string[]
-  /** The Custom Units among them, for My Units (ADR 0013). */
-  custom: IncomingUnit[]
+  /** The Custom Units among them, for My Units (ADR 0013), each with its place in `units`. */
+  custom: (IncomingUnit & { index: number })[]
   /** Something about the file to tell the player, e.g. that its units came in without Point Values. */
   warning?: string
 }
@@ -57,7 +57,7 @@ function readMul(text: string, list: UnitListEntry[]): ForceImport {
     const unit = entry ? unitFromEntry(entry) : customUnit(name)
     if (!entry) {
       result.unmatched.push(name)
-      result.custom.push({ name, unit: myUnitStats(unit) })
+      result.custom.push({ name, unit: myUnitStats(unit), index: result.units.length })
     }
     result.units.push({ ...unit, ...(skill !== undefined ? { skill } : {}) })
   }
@@ -165,7 +165,7 @@ function readMekBayCsv(text: string, list: UnitListEntry[]): ForceImport {
         })
       }
       const bv = at.pv < 0 ? csvNumber(get(at.bv)) : undefined
-      result.custom.push({ name, unit: myUnitStats(unit), ...(bv !== undefined ? { bv } : {}) })
+      result.custom.push({ name, unit: myUnitStats(unit), index: result.units.length, ...(bv !== undefined ? { bv } : {}) })
     }
     result.units.push({ ...unit, ...(skill !== undefined ? { skill } : {}) })
   }
@@ -195,8 +195,8 @@ function readForce(trimmed: string, list: UnitListEntry[]): ForceImport {
   const data = json as { format?: string; units?: ForceUnit[]; members?: unknown[] }
 
   if (data.format === FORCE_FILE_FORMAT && Array.isArray(data.units)) {
-    const custom = data.units.filter(u => !u.unitListId)
-    return { units: data.units, unmatched: custom.map(u => u.nameAndVariant), custom: custom.map(u => ({ name: u.nameAndVariant, unit: myUnitStats(u) })) }
+    const custom = data.units.flatMap((u, index) => (u.unitListId ? [] : [{ name: u.nameAndVariant, unit: myUnitStats(u), index }]))
+    return { units: data.units, unmatched: custom.map(c => c.name), custom }
   }
   if (Array.isArray(data.members)) {
     const result: ForceImport = { units: [], unmatched: [], custom: [] }
@@ -206,7 +206,7 @@ function readForce(trimmed: string, list: UnitListEntry[]): ForceImport {
       const entry = byName(list, unit.nameAndVariant)
       if (!entry) {
         result.unmatched.push(unit.nameAndVariant)
-        result.custom.push({ name: unit.nameAndVariant, unit: myUnitStats(unit) })
+        result.custom.push({ name: unit.nameAndVariant, unit: myUnitStats(unit), index: result.units.length })
       }
       result.units.push(entry ? { ...unitFromEntry(entry), pvAtSkill4: unit.pvAtSkill4 } : unit)
     }
