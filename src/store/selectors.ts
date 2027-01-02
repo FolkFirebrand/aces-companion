@@ -5,6 +5,7 @@ import {
   FORCE_PV_LIMIT, MIN_SETUP_UNITS,
   DIFFICULTY_LEVELS, REPAIR_COST_PER_SIZE, applyPercent, crewOutcomeFromRoll, existingForceModifier, repairSize, salvageTarget,
 } from '@/lib/rules'
+import { opposingForcePv } from '@/lib/opposing-force'
 import { STEPS } from '@/lib/steps'
 import type { StepDefinition } from '@/lib/steps'
 import {
@@ -48,9 +49,14 @@ export function selectExistingForceModifier(campaign: Campaign): number {
   return existingForceModifier(pilots.reduce((sum, p) => sum + p.totalSpEarned, 0))
 }
 
+/** The Listed PV's modifiers: the difficulty's Player Force PV % and, for an Existing Force, its modifier. */
+export function selectPvModifiers(campaign: Campaign): { difficulty: number; existingForce: number } {
+  return { difficulty: selectDifficulty(campaign).pvPercent, existingForce: selectExistingForceModifier(campaign) }
+}
+
 export function selectPvLimit(campaign: Campaign, sortie: Sortie): number {
-  const percent = 100 + selectDifficulty(campaign).pvPercent + selectExistingForceModifier(campaign)
-  return applyPercent(sortie.listedPv, percent)
+  const { difficulty, existingForce } = selectPvModifiers(campaign)
+  return applyPercent(sortie.listedPv, 100 + difficulty + existingForce)
 }
 
 export function selectTotalIncome(campaign: Campaign, sortie: Sortie): number {
@@ -212,9 +218,15 @@ export function selectSortieUnit(sortie: Sortie, unit: Unit): Unit {
   return omni ? reconfiguredUnit(unit, omni) : unit
 }
 
-// An OMNI reconfigured in this sortie's setup is fielded at its new PV.
+// An OMNI reconfigured in this sortie's setup is fielded at its new PV. Book Player Force units count at their Skills.
 export function selectFieldedPv(sortie: Sortie): number {
-  return sortie.fieldedUnits.reduce((sum, f) => sum + (selectReconfiguration(sortie, f.unitId)?.toPv ?? f.pvAtSkill4), 0)
+  const roster = sortie.fieldedUnits.reduce((sum, f) => sum + (selectReconfiguration(sortie, f.unitId)?.toPv ?? f.pvAtSkill4), 0)
+  return roster + opposingForcePv(sortie.bookPlayerUnits ?? [])
+}
+
+/** Every unit fighting for the player this sortie: Fielded Units and any book Player Force units. */
+export function selectFieldedCount(sortie: Sortie): number {
+  return sortie.fieldedUnits.length + (sortie.bookPlayerUnits?.length ?? 0)
 }
 
 export function selectParticipatingPilotIds(sortie: Sortie): string[] {

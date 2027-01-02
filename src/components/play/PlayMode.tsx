@@ -38,6 +38,13 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
       ...(pilot ? { pilot: { callsign: pilot.callsign, edgeAbilities: pilot.edgeAbilitiesLearned.filter(Boolean) } } : {}),
     }]
   })
+  // The book's ready-made Player Force (00's lances) plays under its lance names, at the book's Skills and Edge.
+  const book: PlayCard[] = (sortie.bookPlayerUnits ?? []).map(u => ({
+    unit: { ...u, pilotId: null, totalSpEarned: 0 }, record: unitBattle(battle, u.id), pilotName: null, skill: u.skill, pv: opposingUnitPv(u),
+    ...(u.force ? { force: u.force } : {}),
+    ...(u.edgeTokens ? { edgeTokens: u.edgeTokens } : {}),
+    ...(u.edgeAbilities?.length ? { pilot: { callsign: 'Book pilot', edgeAbilities: u.edgeAbilities } } : {}),
+  }))
   const opposing: PlayCard[] = (sortie.opposingForce ?? []).map(u => ({
     unit: { ...u, pilotId: null, totalSpEarned: 0 }, record: unitBattle(battle, u.id), pilotName: null, skill: u.skill, pv: opposingUnitPv(u),
     ...(u.force ? { force: u.force } : {}), ...(u.allied ? { allied: true as const } : {}),
@@ -51,7 +58,7 @@ export function PlayMode({ sortie }: { sortie: Sortie }) {
 
   return (
     <PlayBoard
-      viewKey="aces-play-view" scopeId={sortie.id} round={battle.round} player={player} opposing={opposing}
+      viewKey="aces-play-view" scopeId={sortie.id} round={battle.round} player={[...player, ...book]} opposing={opposing}
       opposingExtra={`${opposingForcePv(sortie.opposingForce ?? [])} PV`}
       playerEmpty={<>No Fielded Units yet. Choose them in <Link href={`/sortie/${sortie.id}/step/setup-5`} className="text-result underline">Sortie Setup step 5</Link>.</>}
       opposingEmpty={<>No enemy units yet. Add them in <Link href={`/sortie/${sortie.id}/step/setup-6`} className="text-result underline">Sortie Setup step 6</Link>.</>}

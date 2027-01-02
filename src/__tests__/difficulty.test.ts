@@ -97,9 +97,25 @@ describe('PV Limit', () => {
   })
 
   it('is zero until the sortie\'s Listed PV is entered', () => {
-    const sortie = sortieWith({})
+    const sortie = sortieWith({ listedPv: 0 })
 
     expect(selectPvLimit(store().campaign, sortie)).toBe(0)
+  })
+
+  it('starts from the book\'s Listed PV for the new sortie\'s number, with the difficulty applied', () => {
+    setLevel('veteran')
+    const sortie = sortieWith({})
+
+    expect(sortie.sortieNumber).toBe('01')
+    expect(sortie.listedPv).toBe(180)
+    expect(selectPvLimit(store().campaign, sortie)).toBe(162)
+  })
+
+  it('follows the campaign\'s book', () => {
+    act(() => store().updateCampaignMeta({ campaignBook: 'snowblind' }))
+    const sortie = sortieWith({})
+
+    expect(sortie.listedPv).toBe(240)
   })
 })
 

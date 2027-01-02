@@ -2,11 +2,14 @@
 
 import { useState } from 'react'
 import { useCampaignStore } from '@/store/campaign'
-import { selectCampaignKeywords, selectCanPilot, selectFieldedPv, selectRearmingUnits, selectReconfiguration, selectPvLimit, selectTotalExpenses, selectTotalIncome, selectSortieEarnings, selectDifficulty } from '@/store/selectors'
+import { selectCampaignKeywords, selectCanPilot, selectDifficultyName, selectFieldedCount, selectFieldedPv, selectPvModifiers, selectRearmingUnits, selectReconfiguration, selectPvLimit, selectTotalExpenses, selectTotalIncome, selectSortieEarnings, selectDifficulty } from '@/store/selectors'
 import { omniReconfigurationCost } from '@/lib/rules'
+import { bookSortieFor, listedPvForNumber, playerUnitCountIssue, playerUnitCountLabel } from '@/lib/book-forces'
+import { campaignBookFor } from '@/lib/campaign-books'
 import { useUnitList } from '@/lib/unit-list/load'
 import { OpposingForceStep } from './OpposingForceStep'
 import { BuyUnitPanel } from './BuyUnitPanel'
+import { BookPlayerLances } from './BookPlayerLances'
 import { omniConfigurations, unitListName } from '@/lib/unit-list/convert'
 import type { PurchaseEntry, Sortie, Unit } from '@/lib/types'
 import { DossierButton } from '@/components/dossier/DossierButton'
@@ -22,12 +25,26 @@ function useSortie() {
   return useCampaignStore()
 }
 
+const pad = (n: number) => String(n).padStart(2, '0')
+const signed = (percent: number) => (percent > 0 ? `+${percent}%` : `${percent}%`)
+
 function RecordCampaignLog({ sortie }: Props) {
-  const { updateSortie } = useSortie()
+  const { campaign, updateSortie } = useSortie()
+  const book = campaignBookFor(campaign.campaignBook)
+  const bookSortie = bookSortieFor(book, sortie.sortieNumber)
+
+  // A new number brings the book's Listed PV with it, unless the player typed their own.
+  function setNumber(sortieNumber: string) {
+    updateSortie(sortie.id, { sortieNumber, listedPv: listedPvForNumber(book, sortie.listedPv, sortie.sortieNumber, sortieNumber) })
+  }
+
   return (
     <>
-      <Field id="sortie-number" label="Sortie Number" hint="The number the Campaign Book gives this sortie. A replay keeps the same number.">
-        <TextInput id="sortie-number" value={sortie.sortieNumber} onChange={sortieNumber => updateSortie(sortie.id, { sortieNumber })} className="max-w-[140px]" />
+      <Field id="sortie-number" label="Sortie Number" hint={<>
+        The number the Campaign Book gives this sortie. A replay keeps the same number.
+        {bookSortie?.playerForce && <><br />{book.name} {pad(bookSortie.number)}: your force is up to {bookSortie.playerForce.pv} PV before modifiers.</>}
+      </>}>
+        <TextInput id="sortie-number" value={sortie.sortieNumber} onChange={setNumber} className="max-w-[140px]" />
       </Field>
       <Field id="sortie-name" label="Sortie name">
         <TextInput id="sortie-name" value={sortie.name} onChange={name => updateSortie(sortie.id, { name })} />
@@ -58,7 +75,20 @@ function PlayerForce({ sortie }: Props) {
   const limit = selectPvLimit(campaign, sortie)
   const fieldedPv = selectFieldedPv(sortie)
   const left = limit - fieldedPv
-  const over = sortie.listedPv > 0 && left < 0
+  // The book's ready-made force (00's lances) is fielded as printed: the PV Limit is for fielding your own units instead.
+  const readyMade = (sortie.bookPlayerUnits?.length ?? 0) > 0
+  const over = !readyMade && sortie.listedPv > 0 && left < 0
+  const book = campaignBookFor(campaign.campaignBook)
+  const bookSortie = bookSortieFor(book, sortie.sortieNumber)
+  const bookForce = bookSortie?.playerForce
+  const unitCount = playerUnitCountLabel(bookForce)
+  const fieldedCount = selectFieldedCount(sortie)
+  const unitIssue = playerUnitCountIssue(bookForce, fieldedCount)
+  const modifiers = selectPvModifiers(campaign)
+  const modifierText = [
+    modifiers.difficulty ? `${selectDifficultyName(campaign)} ${signed(modifiers.difficulty)}` : null,
+    modifiers.existingForce ? `Existing Force ${signed(modifiers.existingForce)}` : null,
+  ].filter(Boolean).join(', ')
   const healthy = campaign.namedPilots.filter(p => !p.wounded)
   const wounded = campaign.namedPilots.filter(p => p.wounded)
   const fieldedPilots = sortie.fieldedUnits.flatMap(f => (f.pilotId ? [f.pilotId] : []))
@@ -101,25 +131,40 @@ function PlayerForce({ sortie }: Props) {
 
   return (
     <>
-      <Field id="listed-pv" label="Listed PV" hint="The PV the sortie lets you field, before modifiers.">
+      <Field id="listed-pv" label="Listed PV" hint={bookSortie && bookForce
+        ? `${book.name} ${pad(bookSortie.number)} lists up to ${bookForce.pv} PV${unitCount ? `, ${unitCount}` : ''}, before modifiers.`
+        : 'The PV the sortie lets you field, before modifiers.'}>
         <NumberInput id="listed-pv" value={sortie.listedPv} onChange={listedPv => updateSortie(sortie.id, { listedPv })} />
       </Field>
+      {bookForce && sortie.listedPv !== bookForce.pv && (
+        <DossierButton variant="secondary" className="self-start" onClick={() => updateSortie(sortie.id, { listedPv: bookForce.pv })}>
+          Use the book&apos;s {bookForce.pv} PV
+        </DossierButton>
+      )}
+      {bookForce?.note && <p className="m-0 text-sm">{bookForce.note}</p>}
+      {sortie.listedPv > 0 && modifierText && (
+        <p className="m-0 text-sm text-text-secondary">PV Limit {limit}: {sortie.listedPv} Listed PV, {modifierText}.</p>
+      )}
 
       <div className="sticky top-0 z-20 -mx-gutter px-gutter py-3 bg-surface border-y border-line flex flex-col gap-1.5">
         <div className="flex justify-between items-baseline">
           <span className="field-label text-text-secondary">Fielded</span>
           <span className={`font-display font-bold text-2xl tabular-nums ${over ? 'text-danger' : 'text-active'}`}>
-            {fieldedPv} <span className="text-base text-text-secondary">/ {limit} PV</span>
+            {fieldedPv} <span className="text-base text-text-secondary">{readyMade ? 'PV' : `/ ${limit} PV`}</span>
           </span>
         </div>
         <div className="h-2 bg-surface-deep border border-line" aria-hidden="true">
           <div className={`h-full ${over ? 'bg-danger' : 'bg-active'}`} style={{ width: `${limit > 0 ? Math.min(100, (fieldedPv / limit) * 100) : 0}%` }} />
         </div>
         <p className={`m-0 text-[13px] ${over ? 'text-danger' : 'text-result'}`}>
-          {sortie.listedPv === 0 ? 'Enter the Listed PV to see your PV Limit.'
+          {readyMade ? "The book's ready-made force, fielded as the book prints it."
+            : sortie.listedPv === 0 ? 'Enter the Listed PV to see your PV Limit.'
             : over ? `${-left} PV over your PV Limit. You can still play it this way.` : `${left} PV left`}
         </p>
+        {unitIssue && <p className="m-0 text-[13px] text-danger">{unitIssue} You have {fieldedCount} fielded.</p>}
       </div>
+
+      {bookForce?.lances && <BookPlayerLances sortie={sortie} lances={bookForce.lances} />}
 
       <Section title={`Fielded units · ${sortie.fieldedUnits.length} of ${campaign.units.length}`} aside="PV at Skill 4">
         {campaign.units.length === 0 && <p className="m-0 text-sm text-text-secondary">Your roster has no units yet.</p>}

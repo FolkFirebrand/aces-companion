@@ -156,6 +156,11 @@ export interface Sortie {
   battle?: SortieBattle
   /** Sortie Setup step 6 (v2): this sortie's enemy units. Never part of the Player Force or the books. */
   opposingForce?: OpposingUnit[]
+  /**
+   * Sortie Setup step 5: a ready-made Player Force loaded from the Campaign Book (00's lances). It fights for the player
+   * this sortie only: never on the Roster, and no rearming, casualties or repairs.
+   */
+  bookPlayerUnits?: BookPlayerUnit[]
 }
 
 /** An enemy unit in a sortie's Opposing Force: a unit's Alpha Strike stats, its own name and Skill. */
@@ -173,6 +178,12 @@ export interface OpposingUnit extends Omit<Unit, 'pilotId' | 'totalSpEarned' | '
   force?: string
   /** The book's force fights on the player's side, though the Aces deck runs it. */
   allied?: true
+}
+
+/** A ready-made Player Force unit from the Campaign Book, with the Edge the book gives its pilot. */
+export interface BookPlayerUnit extends OpposingUnit {
+  edgeTokens?: number
+  edgeAbilities?: string[]
 }
 
 /** A unit on the campaign's Opposing Force list; an uploaded file may give it a Skill (default 4). */

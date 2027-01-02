@@ -83,7 +83,7 @@ describe('loading a Scouring Sands Opposing Force in step 6', () => {
     render(<BookForce sortie={sortie(id)} />)
     await act(async () => {})
 
-    expect(screen.getByLabelText('Scouring Sands sortie')).toHaveValue('0')
+    expect(screen.getByLabelText('Scouring Sands sortie')).toHaveValue('')
     expect(screen.queryByRole('button', { name: /these/ })).not.toBeInTheDocument()
   })
 })
