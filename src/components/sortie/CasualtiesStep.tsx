@@ -142,7 +142,9 @@ export function CasualtiesStep({ sortie }: { sortie: Sortie }) {
   })
 
   if (sortie.fieldedUnits.length === 0) {
-    return <p className="m-0 text-sm text-text-secondary">No units were fielded. Choose them in Sortie Setup step 5, Player Force.</p>
+    return <p className="m-0 text-sm text-text-secondary">{sortie.bookPlayerUnits?.length
+      ? "Only the book's ready-made units fought. They aren't yours, so they need no Salvage, crew rolls or repairs."
+      : 'No units were fielded. Choose them in Sortie Setup step 5, Player Force.'}</p>
   }
 
   return (

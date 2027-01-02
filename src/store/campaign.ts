@@ -13,6 +13,9 @@ import {
 import { configurationStats } from '@/lib/unit-list/convert'
 import { battleDamageState, commitUnit, sortieBattle, trulyDestroyedCause, unitBattle, withPending } from '@/lib/battle'
 import { addCopies, checkListUnits } from '@/lib/opposing-force'
+import { bookListedPv } from '@/lib/book-forces'
+import type { BookPlayerTemplate } from '@/lib/book-forces'
+import { campaignBookFor } from '@/lib/campaign-books'
 import type { OpposingTemplate } from '@/lib/opposing-force'
 import type { UnitListEntry } from '@/lib/unit-list/convert'
 import { NAMED_PILOT_STARTING_SP, STARTING_SP, omniReconfigurationCost, purchasePrice, salePrice, unspentPvSp } from '@/lib/rules'
@@ -108,10 +111,11 @@ function withDraftSortie(campaign: Campaign, sortieId: string, change: (sortie: 
 function withBattle(campaign: Campaign, sortieId: string, change: (battle: SortieBattle, units: Record<string, Unit>) => SortieBattle) {
   const sortie = campaign.sorties.find(s => s.id === sortieId)
   if (!sortie || sortie.status !== 'draft') return { campaign }
-  // Cards are Fielded Units (the roster's units, as this sortie configured them) and the sortie's Opposing Force (#42).
+  // Cards are Fielded Units (the roster's units, as this sortie configured them), any book Player Force units and the
+  // sortie's Opposing Force (#42).
   const units: Record<string, Unit> = Object.fromEntries([
     ...campaign.units.map(u => [u.id, selectSortieUnit(sortie, u)]),
-    ...(sortie.opposingForce ?? []).map(u => [u.id, { ...u, pilotId: null, totalSpEarned: 0 }]),
+    ...[...(sortie.bookPlayerUnits ?? []), ...(sortie.opposingForce ?? [])].map(u => [u.id, { ...u, pilotId: null, totalSpEarned: 0 }]),
   ])
   const battle = change(sortieBattle(sortie.battle), units)
   return { campaign: touch({ ...campaign, sorties: campaign.sorties.map(s => (s.id === sortieId ? { ...s, battle } : s)) }) }
@@ -224,6 +228,8 @@ interface CampaignStore {
   linkUnit: (unitId: string, entry: UnitListEntry, keepPv: boolean) => void
   /** Sortie Setup step 6 (#40): add copies of an enemy unit, numbered when there is more than one. */
   addOpposingCopies: (sortieId: string, template: OpposingTemplate, count: number) => void
+  /** Sortie Setup step 5: the book's ready-made Player Force for this sortie, replacing any loaded before; [] removes it. */
+  setBookPlayerUnits: (sortieId: string, templates: BookPlayerTemplate[]) => void
   updateOpposingUnit: (sortieId: string, unitId: string, partial: Partial<Pick<OpposingUnit, 'nameAndVariant' | 'skill'>>) => void
   removeOpposingUnit: (sortieId: string, unitId: string) => void
   /** The Opposing Force Roster: the campaign's Opposing Force list, editable at any time. */
@@ -556,6 +562,11 @@ export const useCampaignStore = create<CampaignStore>()(
           }),
         })),
 
+      setBookPlayerUnits: (sortieId, templates) =>
+        set(s => withDraftSortie(s.campaign, sortieId, () => ({
+          bookPlayerUnits: templates.map(t => ({ ...t, id: uuidv4(), nameAndVariant: t.baseName })),
+        }))),
+
       addOpposingCopies: (sortieId, template, count) =>
         set(s => withDraftSortie(s.campaign, sortieId, sortie => ({
           opposingForce: addCopies(sortie.opposingForce ?? [], template, count, uuidv4),
@@ -592,6 +603,8 @@ export const useCampaignStore = create<CampaignStore>()(
         if (draft) return draft.id
         const id = uuidv4()
         const sortieNumber = String(get().campaign.sorties.length + 1).padStart(2, '0')
+        // The Listed PV starts at the book's, when the campaign's book has one for this number.
+        const listedPv = bookListedPv(campaignBookFor(get().campaign.campaignBook), sortieNumber)
         const sortie: Sortie = {
           id, sortieNumber,
           name: '',
@@ -599,7 +612,7 @@ export const useCampaignStore = create<CampaignStore>()(
           status: 'draft',
           stepsDone: [],
           outcome: 'victory',
-          listedPv: 0,
+          listedPv,
           primaryObjective: 0, otherObjectives: 0,
           reconnaissanceCost: 0, reconnaissanceNote: '', waypointsSP: 0, waypointsNote: '',
           legacyUnitsWithoutENE: 0, fieldedUnits: [], forceCommanderPilotId: null, legacyWoundedOrKilledCrew: 0, legacyNewReplacementPilots: 0, hires: [],

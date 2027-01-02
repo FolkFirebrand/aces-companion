@@ -96,7 +96,8 @@ export function BookForcePicker({ bookId, onBookChange, sortieNumber = '', keywo
   const book = campaignBookFor(bookId)
   const [entries, setEntries] = useState<UnitListEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [number, setNumber] = useState(() => bookSortieFor(book, sortieNumber)?.number ?? 0)
+  // Null until a sortie is picked: 00, the training sortie, is a real number.
+  const [number, setNumber] = useState<number | null>(() => bookSortieFor(book, sortieNumber)?.number ?? null)
   const picked = book.sorties.find(s => s.number === number)
   const [keyword, setKeyword] = useState(() => !!picked?.keyword && hasKeyword(keywords, picked.keyword.name))
   const [note, setNote] = useState<string | null>(null)
@@ -111,7 +112,7 @@ export function BookForcePicker({ bookId, onBookChange, sortieNumber = '', keywo
   }, [])
 
   function show(next: BookSortie | undefined) {
-    setNumber(next?.number ?? 0)
+    setNumber(next?.number ?? null)
     setKeyword(!!next?.keyword && hasKeyword(keywords, next.keyword.name))
     setNote(null)
   }
@@ -147,8 +148,8 @@ export function BookForcePicker({ bookId, onBookChange, sortieNumber = '', keywo
       </label>
       <label className="flex flex-col gap-1">
         <span className="field-label text-text-secondary">{book.name} sortie</span>
-        <Select id="book-sortie" value={String(number)} onChange={value => show(book.sorties.find(s => s.number === Number(value)))}>
-          <option value="0">Choose a sortie</option>
+        <Select id="book-sortie" value={number === null ? '' : String(number)} onChange={value => show(value === '' ? undefined : book.sorties.find(s => s.number === Number(value)))}>
+          <option value="">Choose a sortie</option>
           {book.sorties.map(s => <option key={s.number} value={s.number}>{sortieLabel(book, s)}</option>)}
         </Select>
       </label>

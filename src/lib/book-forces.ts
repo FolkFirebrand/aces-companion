@@ -3,6 +3,7 @@
 // never the book's text.
 import { opposingTemplate } from './opposing-force'
 import type { OpposingTemplate } from './opposing-force'
+import type { BookPlayerUnit } from './types'
 import { unitFromEntry } from './unit-list/convert'
 import type { UnitListEntry } from './unit-list/convert'
 import { pvAtSkill } from './wolfnet/rules'
@@ -18,7 +19,20 @@ export interface BookUnit {
   deck?: string
   commander?: true
   deploy?: BookDeployment
+  /** A ready-made Player Force unit's Edge Tokens and Edge Ability, when the book gives it some. */
+  edgeTokens?: number
+  edgeAbility?: string
 }
+
+/** A lance of the book's ready-made Player Force, with the PV the book prints for it. */
+export interface BookLance {
+  name: string
+  bookPv: number
+  units: BookUnit[]
+}
+
+/** A ready-made Player Force unit before it is loaded onto a sortie. */
+export type BookPlayerTemplate = Omit<BookPlayerUnit, 'id' | 'nameAndVariant'>
 
 /** One force the book lists for a sortie, with its own command deck. */
 export interface BookForceGroup {
@@ -37,8 +51,23 @@ export interface BookForceGroup {
   forcedWithdrawal?: true
 }
 
+/**
+ * The Player Force a sortie allows: up to `pv` before the campaign's PV modifiers, and the number of units when the
+ * book sets one. `note` is a short paraphrase of any other condition.
+ */
+export interface BookPlayerForce {
+  pv: number
+  minUnits?: number
+  maxUnits?: number
+  note?: string
+  /** A ready-made force the book offers in place of the player's own (00's two lances), loaded onto the sortie only. */
+  lances?: BookLance[]
+}
+
 export interface BookSortie extends BookForceGroup {
   number: number
+  /** The Player Force the sortie allows; blank where the app doesn't have it yet. */
+  playerForce?: BookPlayerForce
   /** Extra units that join only if the player has (or lacks) a keyword; `takesCommand` moves the Commander to them. */
   keyword?: { name: string; addsUnitsIf: 'have' | 'lack'; units: BookUnit[]; takesCommand?: true }
   /** A second force in the same sortie (Snowblind 04, 05 and 18), listed after the first. */
@@ -101,6 +130,29 @@ export function bookForceTemplates(
   return { templates, missing }
 }
 
+/**
+ * A ready-made Player Force as sortie-only units, in book order, each tagged with its lance; ids not on the unit list
+ * come back in `missing`.
+ */
+export function bookPlayerTemplates(
+  lances: BookLance[], entries: UnitListEntry[],
+): { templates: BookPlayerTemplate[]; missing: string[] } {
+  const templates: BookPlayerTemplate[] = []
+  const missing: string[] = []
+  for (const lance of lances) {
+    for (const u of lance.units) {
+      const [template] = bookForceTemplates([u], entries, { force: lance.name }).templates
+      if (!template) { missing.push(u.unitId); continue }
+      templates.push({
+        ...template,
+        ...(u.edgeTokens ? { edgeTokens: u.edgeTokens } : {}),
+        ...(u.edgeAbility ? { edgeAbilities: [u.edgeAbility] } : {}),
+      })
+    }
+  }
+  return { templates, missing }
+}
+
 /** The units' PV at their Skills, as the book counts it. */
 export function bookForcePv(units: BookUnit[], entries: UnitListEntry[]): number {
   const byId = new Map(entries.map(e => [e.id, e]))
@@ -126,4 +178,39 @@ export function bookUnitPool(book: CampaignBook): BookUnit[] {
 export function bookSortieFor(book: CampaignBook, sortieNumber: string): BookSortie | undefined {
   const n = parseInt(sortieNumber.replace(/\D+/g, ''), 10)
   return book.sorties.find(s => s.number === n)
+}
+
+/** The Listed PV the book gives a sortie number, or 0 when the book (or the app) has none. */
+export function bookListedPv(book: CampaignBook, sortieNumber: string): number {
+  return bookSortieFor(book, sortieNumber)?.playerForce?.pv ?? 0
+}
+
+/**
+ * The Listed PV after the Sortie Number changes: the new number's book PV, unless the player typed their own (a Listed PV
+ * that is neither blank nor the old number's book PV), which is kept.
+ */
+export function listedPvForNumber(book: CampaignBook, listedPv: number, fromNumber: string, toNumber: string): number {
+  if (listedPv !== 0 && listedPv !== bookListedPv(book, fromNumber)) return listedPv
+  return bookListedPv(book, toNumber) || listedPv
+}
+
+/** How a fielded unit count falls short of the book's, or null when it fits (or the book sets none). */
+export function playerUnitCountIssue(force: BookPlayerForce | undefined, count: number): string | null {
+  if (!force || count === 0) return null
+  const { minUnits, maxUnits } = force
+  if (minUnits !== undefined && minUnits === maxUnits && count !== minUnits) return `This sortie fields exactly ${minUnits} units.`
+  if (maxUnits !== undefined && count > maxUnits) return `This sortie fields at most ${maxUnits} units.`
+  if (minUnits !== undefined && count < minUnits) return `This sortie fields at least ${minUnits} units.`
+  return null
+}
+
+/** The book's unit count as a short phrase ("up to 6 units"), or null when it sets none. */
+export function playerUnitCountLabel(force: BookPlayerForce | undefined): string | null {
+  if (!force) return null
+  const { minUnits, maxUnits } = force
+  if (minUnits !== undefined && minUnits === maxUnits) return `exactly ${minUnits} units`
+  if (minUnits !== undefined && maxUnits !== undefined) return `${minUnits}–${maxUnits} units`
+  if (maxUnits !== undefined) return `up to ${maxUnits} units`
+  if (minUnits !== undefined) return `at least ${minUnits} units`
+  return null
 }
